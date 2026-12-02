@@ -51,7 +51,7 @@ try:
     )
 except ImportError:  # pragma: no cover - friendly message for the team
     sys.exit(
-        "pypdf is not installed. Run the 'Setup (run once)' file in this folder,\n"
+        "pypdf is not installed. Run the 'Setup (run once)' file in the Booklet folder,\n"
         "or: python3 -m pip install --user -r requirements.txt"
     )
 
@@ -135,7 +135,7 @@ def find_ghostscript() -> str:
     for path in ("/opt/homebrew/bin/gs", "/usr/local/bin/gs"):
         if os.path.exists(path):
             return path
-    fail("Ghostscript is not installed. Run the 'Setup (run once)' file in this folder,\n"
+    fail("Ghostscript is not installed. Run the 'Setup (run once)' file in the Booklet folder,\n"
          "or install it with:  brew install ghostscript")
 
 
@@ -155,7 +155,7 @@ def find_profile(explicit: str | None) -> Path:
         "    /Library/Application Support/Adobe/Color/Profiles/Recommended/CoatedFOGRA39.icc\n"
         "  - Otherwise download 'ISO Coated v2 (ECI)' from https://www.eci.org\n"
         "    (Downloads > ICC profiles > eci_offset_2009) and put ISOcoated_v2_eci.icc\n"
-        "    in the 'profiles' folder next to this script.\n"
+        "    in the 'profiles' folder inside 'App files - do not open'.\n"
         "  - Or point to any profile with  --profile /path/to/profile.icc"
     )
 

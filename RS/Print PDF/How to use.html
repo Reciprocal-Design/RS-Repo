@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Make Print PDF: how to use</title>
+<style>
+  :root {
+    --bg: #f4f4f1; --surface: #ffffff; --text: #1b1b1a; --muted: #6b6b66; --border: #e1e1dc;
+    --accent: #2f5bd3; --accent-soft: #e9eefc; --warn: #9a5b00; --warn-soft: #fdf1dc;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #121212; --surface: #1c1c1b; --text: #ececea; --muted: #9a9a94; --border: #2f2f2d;
+      --accent: #7fa1ff; --accent-soft: #1f2940; --warn: #f0b456; --warn-soft: #2e2413;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #121212; --surface: #1c1c1b; --text: #ececea; --muted: #9a9a94; --border: #2f2f2d;
+    --accent: #7fa1ff; --accent-soft: #1f2940; --warn: #f0b456; --warn-soft: #2e2413;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 44px 16px 80px; }
+  h1 { font-size: 28px; letter-spacing: -0.02em; margin: 0 0 6px; }
+  .lead { color: var(--muted); margin: 0 0 28px; }
+  section { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px 22px; margin-bottom: 16px; }
+  h2 { font-size: 18px; margin: 0 0 4px; display: flex; gap: 10px; align-items: center; }
+  .tag { font-size: 12px; font-weight: 600; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 2px 10px; }
+  .when { color: var(--muted); font-size: 14px; margin: 0 0 12px; }
+  ol, ul { margin: 0; padding-left: 22px; }
+  li { margin: 6px 0; }
+  li ul { margin-top: 4px; }
+  li ul li { color: var(--muted); font-size: 15px; margin: 3px 0; }
+  b { font-weight: 600; }
+  code { font: 14px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg); border: 1px solid var(--border); border-radius: 5px; padding: 1px 5px; }
+  .note { background: var(--warn-soft); color: var(--warn); border-radius: 10px; padding: 10px 14px; font-size: 15px; margin-top: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; margin-top: 6px; }
+  th, td { text-align: left; padding: 8px 8px; border-top: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 14px; border-top: none; }
+  .folder { font: 14px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; line-height: 1.8; white-space: pre; overflow-x: auto; }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Make Print PDF</h1>
+  <p class="lead">Turns pages exported from Figma into a print-ready PDF for MOO: A5, 3 mm bleed, CMYK colours, PDF/X-1a.</p>
+
+  <section>
+    <h2>What's in this folder</h2>
+    <div class="folder"><b>Make Print PDF</b>            ← double-click this to use it
+<b>Setup (run once)</b>          ← double-click once on each Mac
+<b>How to use</b>                ← this guide
+App files - do not open   <span class="muted">← the engine; leave it alone</span></div>
+  </section>
+
+  <section>
+    <h2>Set up your Mac <span class="tag">once per Mac</span></h2>
+    <p class="when">Only needed the first time you use it on a computer.</p>
+    <ol>
+      <li><b>Wait for Dropbox</b> to finish syncing this folder (green ticks).</li>
+      <li><b>Double-click “Setup (run once)”.</b> A window opens and installs what's needed.
+        <ul>
+          <li>If your Mac says it's from an unidentified developer: right-click it → <b>Open</b> → <b>Open</b>.</li>
+          <li>If it says you don't have permission: see “It won't open” at the bottom.</li>
+          <li>If a website called Homebrew opens: copy the one line on that page into Terminal, press Enter, wait for it to finish, then double-click Setup again.</li>
+        </ul>
+      </li>
+      <li>When it says <b>“Setup complete”</b>, press Enter to close it.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>Make a print PDF <span class="tag">every time</span></h2>
+    <ol>
+      <li><b>In Figma:</b> select all the pages. In the right-hand panel under <b>Export</b>, choose <b>PDF</b>, then click <b>Export</b>. Figma downloads a zip. You don't need to unzip it.
+        <ul>
+          <li>If Figma's PDF export fails, choose <b>PNG</b> at <b>4x</b> instead.</li>
+        </ul>
+      </li>
+      <li><b>Double-click “Make Print PDF”.</b> The app opens in your web browser. A Terminal window opens too: <b>leave it open</b> while you work.</li>
+      <li><b>Drag the zip</b> from Figma onto the page.</li>
+      <li><b>Check the pages.</b> They're laid out like the printed booklet. The pink line shows where the paper is cut, so keep text inside it. Fix the order with the arrows if needed, and read any orange notes.</li>
+      <li>Click <b>Make print PDF</b>. After about a minute it shows the print colours and a <b>Download</b> button.</li>
+      <li><b>Upload</b> the downloaded PDF to MOO, check their preview, and order.</li>
+      <li>When you're done, close the browser tab and the Terminal window.</li>
+    </ol>
+    <div class="note">Don't open the files inside “App files - do not open”. The page in there only works when “Make Print PDF” opens it.</div>
+  </section>
+
+  <section>
+    <h2>Setting up pages in Figma <span class="tag">for designers</span></h2>
+    <table>
+      <tr><th></th><th>Frame size in Figma</th><th>Real size</th></tr>
+      <tr><td>Single page (cover, back cover)</td><td><b>436.54 × 612.28</b></td><td>154 × 216 mm (A5 + 3 mm bleed)</td></tr>
+      <tr><td>Two-page spread</td><td><b>856.06 × 612.28</b></td><td>302 × 216 mm</td></tr>
+    </table>
+    <ul style="margin-top:12px">
+      <li><b>Bleed:</b> run backgrounds and full-page images to the edge of the frame. The outer 8.5 px is cut off.</li>
+      <li><b>Safe area:</b> keep text and logos at least <b>23 px</b> from the frame edge, and 23 px either side of the middle fold on spreads.</li>
+      <li><b>Page order comes from frame names:</b> <code>Cover</code>, <code>Spread 2</code>, <code>Spread 3</code> … <code>Back Cover</code>.</li>
+      <li><b>Page count</b> must be a multiple of 4 for a stapled booklet (e.g. 32 or 36).</li>
+      <li><b>Colours:</b> bright blues and greens look duller in print. The app shows you a print-colour preview.</li>
+      <li><b>Effects</b> (blurs, glows, see-through layers) are flattened into a high-resolution image for print. Tick <b>Extra-sharp text</b> in the app's Settings if those pages have very small text.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>If something goes wrong</h2>
+    <table>
+      <tr><th>What you see</th><th>What to do</th></tr>
+      <tr><td><b>It won't open</b> (“permission” or “access privileges”)</td><td>Open <b>Terminal</b> (Cmd + Space, type Terminal). Type <code>chmod +x</code> and a space, drag <b>Setup (run once)</b> into the window, press Enter. Then run Setup. It fixes “Make Print PDF” for you.</td></tr>
+      <tr><td>“Unidentified developer”</td><td>Right-click the file → <b>Open</b> → <b>Open</b>.</td></tr>
+      <tr><td>The page says “The app isn't running” or “Failed to fetch”</td><td>Close the tab and double-click <b>Make Print PDF</b> again. Keep its Terminal window open.</td></tr>
+      <tr><td>“Setup needed” at the top of the page</td><td>Run <b>Setup (run once)</b>. If it mentions a colour profile and you don't have Adobe Creative Cloud, see <code>profiles/README.md</code> inside “App files - do not open”.</td></tr>
+      <tr><td>“doesn't match the booklet size” / “without bleed”</td><td>A Figma frame is the wrong size. Check it against the table above.</td></tr>
+      <tr><td>“Low resolution”</td><td>Export from Figma as PDF, or as PNG at 4x.</td></tr>
+    </table>
+    <p class="muted" style="font-size:14px;margin:12px 0 0">For a second opinion on a finished file: Acrobat Pro → Print Production → Preflight → PDF/X-1a → Verify compliance.</p>
+  </section>
+</div>
+</body>
+</html>

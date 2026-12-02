@@ -1,6 +1,6 @@
 #!/bin/bash
 # Double-click to turn a Figma export into a print-ready PDF/X-1a for MOO (macOS).
-cd "$(dirname "$0")" || exit 1
+cd "$(dirname "$0")/App files - do not open" || exit 1
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"  # Homebrew, when opened by double-click
 PY="$HOME/.rs-print-pdf/bin/python"
 if [ ! -x "$PY" ]; then
@@ -14,3 +14,5 @@ echo
 echo "Opening the app in your web browser..."
 echo
 "$PY" print_pdf_app.py
+echo
+read -r -p "The app has stopped. Press Enter to close this window."

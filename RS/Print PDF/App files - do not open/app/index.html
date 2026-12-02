@@ -243,12 +243,17 @@ const $ = id => document.getElementById(id);
 let session = null, order = [], analyseTimer = null, lastAnalyse = 0;
 let view = "bleed", colour = "rgb", rgbPages = [], cmykPages = [], geom = null;
 
+const NOT_RUNNING = "The app isn't running. Close this tab, then double-click \u201cMake Print PDF\u201d in the Booklet folder. It opens this page for you. Keep the Terminal window that appears open while you work.";
+
 async function api(path, body) {
-  const res = await fetch(path, {
+  let res;
+  try {
+    res = await fetch(path, {
     method: body === undefined ? "GET" : "POST",
     headers: { "X-Token": TOKEN, "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify({ session, ...body }),
-  });
+    });
+  } catch (_) { throw new Error(NOT_RUNNING); }
   const data = await res.json().catch(() => ({ error: "The app stopped responding. Double-click 'Make Print PDF' again." }));
   if (!res.ok || data.error) { const err = new Error(data.error || "Something went wrong."); err.data = data; throw err; }
   return data;
@@ -268,6 +273,12 @@ function msg(box, kind, text) {
 }
 
 async function init() {
+  if (location.protocol === "file:" || TOKEN.startsWith("__")) {
+    $("status").className = "pill bad"; $("status").lastElementChild.textContent = "Not running";
+    msg("setupMsgs", "bad", "This page can't be opened on its own. " + NOT_RUNNING);
+    $("card1").classList.add("disabled");
+    return;
+  }
   try {
     const st = await api("/api/status");
     const pill = $("status");
@@ -305,7 +316,8 @@ async function entriesToFiles(items) {
 }
 
 async function upload(files) {
-  if (!session || !files.length) return;
+  if (!files.length) return;
+  if (!session) { msg("setupMsgs", "bad", NOT_RUNNING); return; }
   $("setupMsgs").querySelectorAll(".msg.warn").forEach(n => n.remove());
   const busy = $("busy2"); busy.classList.add("on");
   let done = 0;
@@ -318,7 +330,7 @@ async function upload(files) {
       });
       const data = await res.json();
       if (data.error) msg("setupMsgs", "warn", data.error);
-    } catch (e) { msg("setupMsgs", "warn", `Couldn't add ${f.name}.`); }
+    } catch (e) { msg("setupMsgs", "bad", `Couldn't add ${f.name}. ` + NOT_RUNNING); break; }
   }
   busy.lastElementChild.textContent = "Reading pages…";
   order = null;

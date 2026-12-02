@@ -1,8 +1,8 @@
 #!/bin/bash
 # One-time setup for Make Print PDF. Double-click to run (macOS).
-cd "$(dirname "$0")" || exit 1
+cd "$(dirname "$0")/App files - do not open" || exit 1
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"  # Homebrew, when opened by double-click
-chmod +x "Make Print PDF.command" make_print_pdf.py 2>/dev/null
+chmod +x "../Make Print PDF.command" 2>/dev/null
 VENV="$HOME/.rs-print-pdf"
 echo "== Make Print PDF: setup =="
 echo
@@ -39,6 +39,6 @@ echo
 if [ $STATUS -eq 0 ]; then
   echo "Setup complete. From now on, double-click 'Make Print PDF.command'."
 else
-  echo "Setup is nearly done; fix the item above (see README.md), then run this again."
+  echo "Setup is nearly done; fix the item above (see 'How to use'), then run this again."
 fi
 read -r -p "Press Enter to close."
