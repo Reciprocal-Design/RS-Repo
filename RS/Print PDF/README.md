@@ -18,14 +18,18 @@ The defaults match the RS booklet: **A5 (148 × 210 mm), 3 mm bleed, no crop mar
 
 ## 1. One-time setup
 
-**Where it lives:** Dropbox → `Branding/RS Branding 2026/_Resources/Claude Script/Booklet`.
-Make sure Dropbox has finished syncing this folder before you start.
+**Where it lives:** the team's GitHub repository, `Reciprocal-Design/RS-Repo`,
+in the folder `RS/Print PDF`.
 
-**First person only (once for the whole team):** files uploaded to Dropbox
-from the web lose their "can be double-clicked" permission. Open **Terminal**,
-type `chmod +x ` (with a space after it), drag both `.command` files from this
-folder into the Terminal window, and press **Enter**. Dropbox syncs that
-permission to everyone else's Mac.
+To get it onto your Mac:
+
+1. Install **GitHub Desktop** (https://desktop.github.com) and sign in with your
+   GitHub account.
+2. Choose **File → Clone repository**, pick `Reciprocal-Design/RS-Repo` and
+   click **Clone**. This copies the whole repository to your Mac (by default
+   into `Documents/GitHub/RS-Repo`).
+3. Whenever the tool gets updated, open GitHub Desktop and click **Fetch
+   origin**, then **Pull origin**.
 
 **Everyone, on each Mac:**
 
@@ -33,7 +37,9 @@ permission to everyone else's Mac.
    PDF engine) and two Python libraries, then checks everything.
    - If macOS says the file *"can't be opened because it is from an
      unidentified developer"*, right-click it and choose **Open**, then **Open** again.
-   - If it says you don't have permission to open it, do the `chmod +x` step above.
+   - If it says you don't have permission to open it: open **Terminal**, type
+     `chmod +x ` (with a space after it), drag both `.command` files into the
+     window and press **Enter**. Then try again.
    - If you don't have Homebrew, the setup opens https://brew.sh. Install
      Homebrew from there, then run the setup again.
 2. The colour profile is usually found automatically, because Adobe Creative
@@ -135,7 +141,7 @@ into the window, then add the export folder or PDF and any options:
 | Problem | Fix |
 |---|---|
 | "unidentified developer" | Right-click the `.command` file and choose **Open**. |
-| "Permission denied" / "you don't have access privileges" | Do the `chmod +x` step in section 1. |
+| "Permission denied" / "you don't have access privileges" | In Terminal, type `chmod +x `, drag both `.command` files in, press Enter. |
 | "doesn't match the booklet size" | A frame is the wrong size. Check it against the table in section 2. |
 | "looks like a page without bleed" | The frame is 148 × 210 mm. Make it 154 × 216 mm (436.54 × 612.28 px). |
 | "below 250 dpi" | Re-export the PNGs at 4x, or use the PDF export instead. |
