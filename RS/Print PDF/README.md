@@ -18,18 +18,15 @@ The defaults match the RS booklet: **A5 (148 × 210 mm), 3 mm bleed, no crop mar
 
 ## 1. One-time setup
 
-**Where it lives:** the team's GitHub repository, `Reciprocal-Design/RS-Repo`,
-in the folder `RS/Print PDF`.
+**Where it lives:** Dropbox → `Branding/RS Branding 2026/_Resources/Claude Script/Booklet`.
+Make sure Dropbox has finished syncing this folder before you start. Updates
+arrive automatically through Dropbox.
 
-To get it onto your Mac:
-
-1. Install **GitHub Desktop** (https://desktop.github.com) and sign in with your
-   GitHub account.
-2. Choose **File → Clone repository**, pick `Reciprocal-Design/RS-Repo` and
-   click **Clone**. This copies the whole repository to your Mac (by default
-   into `Documents/GitHub/RS-Repo`).
-3. Whenever the tool gets updated, open GitHub Desktop and click **Fetch
-   origin**, then **Pull origin**.
+**First person only (once for the whole team):** files added to Dropbox from
+the web lose their "can be double-clicked" permission. Open **Terminal**, type
+`chmod +x ` (with a space after it), drag both `.command` files from this
+folder into the Terminal window, and press **Enter**. Dropbox passes that
+permission on to everyone else's Mac.
 
 **Everyone, on each Mac:**
 

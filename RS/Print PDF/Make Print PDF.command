@@ -1,6 +1,7 @@
 #!/bin/bash
 # Double-click to turn a Figma export into a print-ready PDF/X-1a for MOO (macOS).
 cd "$(dirname "$0")" || exit 1
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"  # Homebrew, when opened by double-click
 PY="$HOME/.rs-print-pdf/bin/python"
 if [ ! -x "$PY" ]; then
   echo "First-time setup is needed: double-click 'Setup (run once).command' in this folder."
