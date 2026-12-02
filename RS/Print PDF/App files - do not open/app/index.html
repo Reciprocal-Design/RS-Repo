@@ -111,8 +111,7 @@
   .spread .pair { display: flex; }
   .spread.single-right .pair { padding-left: var(--pw); }
   .page { position: relative; width: var(--pw); aspect-ratio: var(--ar); background: #fff; box-shadow: var(--page-shadow); overflow: hidden; }
-  .page img { position: absolute; display: block; width: 100%; height: 100%; }
-  .trimmed .page img { width: var(--zoom); height: var(--zoom); left: var(--off); top: var(--off); }
+  .page img { position: absolute; display: block; width: var(--imgw); height: var(--imgh); left: var(--imgl); top: var(--imgt); max-width: none; }
   .page .cut { position: absolute; inset: var(--inset); border: 1px dashed var(--trim); pointer-events: none; }
   .trimmed .page .cut { display: none; }
   .page .flag { position: absolute; right: 4px; top: 4px; background: var(--warn); color: #fff; font-size: 11px; border-radius: 4px; padding: 0 5px; }
@@ -131,7 +130,12 @@
   .meta { color: var(--muted); font-size: 13px; margin-top: 8px; }
   ul.issues { margin: 6px 0 0; padding-left: 18px; }
   .empty { color: var(--muted); font-size: 14px; }
-  footer { color: var(--muted); font-size: 13px; margin-top: 26px; }
+  footer { color: var(--muted); font-size: 13px; margin-top: 26px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+  .choices { display: grid; gap: 8px; margin-top: 12px; }
+  .choice { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; font-size: 14px; }
+  .choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+  .choice input { margin-top: 3px; }
+  .choice small { display: block; color: var(--muted); }
   @media (max-width: 600px) {
     .card { padding: 16px; }
     .card > p.hint { margin-left: 0; }
@@ -185,6 +189,8 @@
             <option value="5">5 mm</option>
           </select>
         </label>
+        <label class="check"><input type="checkbox" id="marks" checked>
+          <span>Crop marks<small>Cut lines in the corners, for the printer</small></span></label>
         <label class="check"><input type="checkbox" id="booklet" checked>
           <span>Stapled booklet<small>Warn if the page count isn't a multiple of 4</small></span></label>
         <label class="check"><input type="checkbox" id="sharpText">
@@ -218,6 +224,14 @@
   <section class="card disabled" id="card3">
     <h2><span class="step">3</span>Make the print PDF</h2>
     <p class="hint">Converts the colours for print, adds the cut marks the printer needs and checks the file.</p>
+    <div class="choices" role="radiogroup" aria-label="Print file type">
+      <label class="choice"><input type="radio" name="format" value="x4" checked>
+        <span><b>CMYK, sharp</b> (PDF/X-4) · recommended<small>Converted to print colours. Text, logos and lines stay sharp at any zoom.</small></span></label>
+      <label class="choice"><input type="radio" name="format" value="rgb">
+        <span><b>Keep Figma colours</b> (RGB)<small>Colours stay exactly as in Figma; the printer converts them. Like the file you sent before.</small></span></label>
+      <label class="choice"><input type="radio" name="format" value="x1a">
+        <span><b>CMYK, flattened</b> (PDF/X-1a)<small>Only if a printer insists on X-1a. Pages with effects become images.</small></span></label>
+    </div>
     <div class="row">
       <label class="field" style="flex:1; min-width:220px">File name
         <input type="text" id="name" value="RS Booklet">
@@ -234,7 +248,10 @@
     </div>
   </section>
 
-  <footer>Runs only on this computer. Keep the Terminal window open while you use this page.</footer>
+  <footer>
+    <span id="footNote">Runs only on this computer. A small window in your Dock keeps this page working; leave it there until you click Finish.</span>
+    <button id="finish">Finish</button>
+  </footer>
 </div>
 
 <script>
@@ -263,7 +280,8 @@ function settings() {
   return {
     size: $("size").value, bleed: +$("bleed").value,
     booklet: $("booklet").checked, sharpText: $("sharpText").checked,
-    allowNoBleed: $("allowNoBleed").checked,
+    allowNoBleed: $("allowNoBleed").checked, marks: $("marks").checked,
+    format: (document.querySelector('input[name="format"]:checked') || {}).value || "x4",
   };
 }
 
@@ -384,7 +402,8 @@ function renderFiles() {
 
 /* ---------- checking pages ---------- */
 function scheduleAnalyse() { resetResult(); clearTimeout(analyseTimer); analyseTimer = setTimeout(analyse, 350); }
-["size", "bleed", "booklet", "sharpText", "allowNoBleed"].forEach(id => $(id).addEventListener("change", () => order && order.length && scheduleAnalyse()));
+document.querySelectorAll('input[name="format"]').forEach(r => r.addEventListener("change", resetResult));
+["size", "bleed", "booklet", "sharpText", "allowNoBleed", "marks"].forEach(id => $(id).addEventListener("change", () => order && order.length && scheduleAnalyse()));
 
 async function analyse() {
   const ticket = ++lastAnalyse;
@@ -411,13 +430,18 @@ function drawPages() {
   const pages = colour === "cmyk" && cmykPages.length ? cmykPages : rgbPages;
   const box = $("spreads"); box.innerHTML = "";
   if (!pages.length || !geom) return;
-  const W = geom.trimW + 2 * geom.bleed, H = geom.trimH + 2 * geom.bleed;
+  // The rendered pages include the bleed and crop-mark margin (slug); show just the part wanted.
+  const pad = view === "trimmed" ? 0 : geom.bleed;
+  const W = geom.trimW + 2 * pad, H = geom.trimH + 2 * pad;
+  const FW = geom.trimW + 2 * geom.slug, FH = geom.trimH + 2 * geom.slug;
   const pw = Math.round(Math.min(150, 150 * (210 / geom.trimH) * (geom.trimW / 148)));
   box.style.setProperty("--pw", pw + "px");
-  box.style.setProperty("--ar", view === "trimmed" ? `${geom.trimW} / ${geom.trimH}` : `${W} / ${H}`);
-  box.style.setProperty("--inset", `${(geom.bleed / H) * 100}% ${(geom.bleed / W) * 100}%`);
-  box.style.setProperty("--zoom", `${(W / geom.trimW) * 100}%`);
-  box.style.setProperty("--off", `-${(geom.bleed / geom.trimW) * 100}%`);
+  box.style.setProperty("--ar", `${W} / ${H}`);
+  box.style.setProperty("--inset", `${(pad / H) * 100}% ${(pad / W) * 100}%`);
+  box.style.setProperty("--imgw", `${(FW / W) * 100}%`);
+  box.style.setProperty("--imgh", `${(FH / H) * 100}%`);
+  box.style.setProperty("--imgl", `-${((geom.slug - pad) / W) * 100}%`);
+  box.style.setProperty("--imgt", `-${((geom.slug - pad) / H) * 100}%`);
   box.classList.toggle("trimmed", view === "trimmed");
 
   // Booklet layout: page 1 on its own (right), then pairs, last page on its own if odd.
@@ -468,17 +492,17 @@ $("make").addEventListener("click", async () => {
     [...$("colourSeg").children].forEach(b => b.classList.toggle("on", b.dataset.c === "cmyk"));
     drawPages();
     if (!data.issues.length) {
-      msg("resultMsgs", "ok", "✓ Ready for MOO: PDF/X-1a, CMYK, fonts embedded, trim and bleed set.");
+      msg("resultMsgs", "ok", `✓ Ready for the printer: ${data.format}, fonts embedded, trim and bleed set${settings().marks ? ", crop marks added" : ""}.`);
     } else {
       const d = document.createElement("div"); d.className = "msg warn";
       d.innerHTML = "<strong>Check these before you order:</strong><ul class='issues'></ul>";
       data.issues.forEach(t => { const li = document.createElement("li"); li.textContent = t; d.querySelector("ul").appendChild(li); });
       $("resultMsgs").appendChild(d);
     }
-    msg("resultMsgs", "ok", "The pages above now show the print colours. Bright blues and greens look duller in print; switch to “Screen colours” to compare.");
+    if (settings().format !== "rgb") msg("resultMsgs", "ok", "The pages above now show the print colours. Bright screen blues can't be printed with ink, so they look a little duller; switch to “Screen colours” to compare.");
     $("download").href = data.download;
     $("download").textContent = "Download " + data.filename;
-    $("meta").textContent = `${data.pages.length} pages · ${data.sizeMB} MB · colour profile ${data.profile}`;
+    $("meta").textContent = `${data.pages.length} pages · ${data.sizeMB} MB · ${data.format}` + (settings().format === "rgb" ? "" : ` · colour profile ${data.profile}`);
     $("result").classList.add("on");
   } catch (e) {
     msg("resultMsgs", "bad", e.message); $("result").classList.add("on");
@@ -487,6 +511,13 @@ $("make").addEventListener("click", async () => {
     $("make").disabled = false; $("busy3").classList.remove("on");
     if ($("resultMsgs").querySelector(".msg.bad") === null) $("download").style.display = "";
   }
+});
+
+$("finish").addEventListener("click", async () => {
+  try { await fetch("/api/quit", { method: "POST", headers: { "X-Token": TOKEN } }); } catch (_) {}
+  document.querySelectorAll(".card").forEach(c => c.classList.add("disabled"));
+  $("finish").disabled = true;
+  $("footNote").textContent = "All done. You can close this tab. The app has stopped; double-click “Make Print PDF” to use it again.";
 });
 
 init();

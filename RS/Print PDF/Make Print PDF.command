@@ -11,8 +11,16 @@ fi
 
 echo "== Make Print PDF =="
 echo
-echo "Opening the app in your web browser..."
+echo "This window keeps the app running. It tucks itself into your Dock;"
+echo "leave it there and click 'Finish' on the web page when you're done."
 echo
+printf '\033[2t'   # minimise this window to the Dock
 "$PY" print_pdf_app.py
-echo
-read -r -p "The app has stopped. Press Enter to close this window."
+STATUS=$?
+if [ $STATUS -ne 0 ]; then
+  printf '\033[1t'   # something went wrong: bring the window back so the message is visible
+  echo
+  read -r -p "The app stopped with a problem (see above). Press Enter to close this window."
+else
+  echo "Finished. You can close this window."
+fi

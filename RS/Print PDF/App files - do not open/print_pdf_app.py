@@ -40,6 +40,7 @@ SESSIONS: dict[str, Path] = {}
 LOCK = threading.Lock()
 LAST_SEEN = time.time()
 TOKEN = secrets.token_urlsafe(16)   # stops other websites talking to this server
+SERVER = None
 
 
 # --------------------------------------------------------------------------
@@ -99,8 +100,10 @@ def add_upload(sid: str, name: str, data: bytes) -> list[str]:
 def settings_from(body: dict) -> dict:
     s = body.get("settings") or {}
     size = mp.SIZES.get(str(s.get("size", "A5")).upper(), mp.SIZES["A5"])
+    fmt = s.get("format", "x4")
     return {
-        "layout": mp.Layout(size[0], size[1], float(s.get("bleed", 3) or 3)),
+        "format": fmt if fmt in mp.FORMATS else "x4",
+        "layout": mp.Layout(size[0], size[1], float(s.get("bleed", 3) or 3), marks=bool(s.get("marks", True))),
         "booklet": bool(s.get("booklet", True)),
         "allow_no_bleed": bool(s.get("allowNoBleed", False)),
         "flatten_dpi": 600 if s.get("sharpText") else 400,
@@ -162,8 +165,12 @@ def api_analyse(sid: str, body: dict) -> dict:
     if dpi_problems:
         warnings.append(f"{dpi_problems} image file(s) are low resolution. Export them from "
                         "Figma at 4x, or export as PDF instead.")
-    return {"files": [f.name for f in files], "pages": pages, "warnings": warnings,
-            "bleed": cfg["layout"].bleed, "trimW": cfg["layout"].trim_w, "trimH": cfg["layout"].trim_h}
+    return {"files": [f.name for f in files], "pages": pages, "warnings": warnings, **geometry(cfg)}
+
+
+def geometry(cfg) -> dict:
+    lay = cfg["layout"]
+    return {"bleed": lay.bleed, "slug": lay.slug / mp.MM, "trimW": lay.trim_w, "trimH": lay.trim_h}
 
 
 def api_convert(sid: str, body: dict) -> dict:
@@ -176,8 +183,8 @@ def api_convert(sid: str, body: dict) -> dict:
     out.parent.mkdir(exist_ok=True)
     for old in out.parent.glob("*.pdf"):
         old.unlink()
-    mp.run_ghostscript(gs, rgb, out, profile, name, cfg["flatten_dpi"], cfg["layout"])
-    issues = mp.preflight(out, cfg["layout"], cfg["booklet"])
+    mp.run_ghostscript(gs, rgb, out, profile, name, cfg["flatten_dpi"], cfg["layout"], cfg["format"])
+    issues = mp.preflight(out, cfg["layout"], cfg["booklet"], cfg["format"])
     if dpi_problems:
         issues.append(f"{dpi_problems} image file(s) below 250 dpi at print size")
     thumbs = mp.render_thumbnails(gs, out, session_dir(sid) / "thumbs", "cmyk", 24)
@@ -191,7 +198,8 @@ def api_convert(sid: str, body: dict) -> dict:
         "filename": out.name,
         "sizeMB": round(out.stat().st_size / 1e6, 1),
         "profile": profile.name,
-        "bleed": cfg["layout"].bleed, "trimW": cfg["layout"].trim_w, "trimH": cfg["layout"].trim_h,
+        "format": mp.FORMATS[cfg["format"]],
+        **geometry(cfg),
     }
 
 
@@ -288,6 +296,10 @@ class Handler(BaseHTTPRequestHandler):
                 with LOCK:
                     SESSIONS[sid] = d
                 return self._json(200, {"session": sid})
+            if url.path == "/api/quit":
+                self._json(200, {"ok": True})
+                threading.Thread(target=SERVER.shutdown, daemon=True).start()
+                return
             if url.path == "/api/upload":
                 sid = q["s"][0]
                 name = unquote(self.headers.get("X-Filename", ""))
@@ -349,12 +361,14 @@ def main() -> int:
         mp.find_ghostscript()
     except mp.PrintError as e:
         print(e)  # the page also shows this; carry on so people see it there
+    global SERVER
     port = free_port()
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server = SERVER = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     url = f"http://127.0.0.1:{server.server_port}/?t={TOKEN}"
     print("Make Print PDF is open in your web browser.")
-    print(f"If it didn't open, copy this into your browser:\n  {url}\n")
-    print("Keep this window open while you use it. Close it when you're done.")
+    print("This window keeps it running, so it tucks itself into your Dock.")
+    print("When you're done, click 'Finish' on the page.\n")
+    print(f"If the page didn't open, copy this into your browser:\n  {url}\n")
     threading.Thread(target=watchdog, args=(server,), daemon=True).start()
     if not os.environ.get("RS_PRINT_NO_BROWSER"):
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()

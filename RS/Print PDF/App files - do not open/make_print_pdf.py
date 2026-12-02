@@ -36,6 +36,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -43,6 +44,10 @@ try:
     from pypdf import PdfReader, PdfWriter, Transformation
     from pypdf.generic import (
         ArrayObject,
+        ContentStream,
+        FloatObject,
+        NumberObject,
+        TextStringObject,
         DictionaryObject,
         IndirectObject,
         NameObject,
@@ -78,6 +83,22 @@ SIZES = {
     "A6": (105.0, 148.0),
     "DL": (99.0, 210.0),
     "SQUARE148": (148.0, 148.0),
+}
+
+# Crop marks as InDesign draws them: 0.25 pt registration lines, 6 pt away
+# from the trim and 15 pt long, so the page gets 21 pt (7.4 mm) of margin.
+MARK_OFFSET = 6.0
+MARK_LENGTH = 15.0
+MARK_WEIGHT = 0.25
+
+# Output types:
+#   x4  - CMYK, PDF/X-4: keeps vectors, text and transparency sharp (default)
+#   x1a - CMYK, PDF/X-1a: transparency is flattened into images (older standard)
+#   rgb - keeps the Figma colours; the printer converts them to CMYK
+FORMATS = {
+    "x4": "CMYK, sharp (PDF/X-4)",
+    "x1a": "CMYK, flattened (PDF/X-1a)",
+    "rgb": "Screen colours (RGB), printer converts",
 }
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp"}
@@ -265,6 +286,12 @@ class Layout:
     trim_w: float  # mm
     trim_h: float
     bleed: float
+    marks: bool = True   # crop marks outside the bleed, like InDesign's export
+
+    @property
+    def slug(self) -> float:
+        """Distance from the paper edge to the trim, in points."""
+        return max(MARK_OFFSET + MARK_LENGTH, self.bleed * MM) if self.marks else self.bleed * MM
 
     def kinds(self):
         tw, th, b = self.trim_w, self.trim_h, self.bleed
@@ -304,10 +331,43 @@ def classify(src: SourcePage, layout: Layout, tolerance: float):
     return kind, w, h, n, bleed
 
 
+def crop_marks(layout: Layout, out_w: float, out_h: float) -> bytes:
+    """InDesign-style crop marks: a white knock-out line under a registration line."""
+    sl = layout.slug
+    tw, th = layout.trim_w * MM, layout.trim_h * MM
+    x0, x1, y0, y1 = sl, sl + tw, sl, sl + th
+    near, far = MARK_OFFSET, MARK_OFFSET + MARK_LENGTH
+    segs = []
+    for x, sign in ((x0, -1), (x1, 1)):          # horizontal marks, left and right
+        for y in (y0, y1):
+            segs.append((x + sign * near, y, x + sign * far, y))
+    for y, sign in ((y0, -1), (y1, 1)):          # vertical marks, bottom and top
+        for x in (x0, x1):
+            segs.append((x, y + sign * near, x, y + sign * far))
+    path = " ".join(f"{a:.3f} {b:.3f} m {c:.3f} {d:.3f} l" for a, b, c, d in segs)
+    return (f"q 0 0 0 0 K 1.25 w 0 J {path} S "
+            f"1 1 1 1 K {MARK_WEIGHT} w {path} S Q\n").encode()
+
+
+def finish_page(page, writer, layout: Layout, out_w: float, out_h: float) -> None:
+    """Clip the artwork to the bleed and add crop marks outside it."""
+    inset = layout.slug - layout.bleed * MM
+    data = page.get_contents().get_data() if page.get_contents() is not None else b""
+    clip = (f"q {inset:.3f} {inset:.3f} {out_w - 2 * inset:.3f} {out_h - 2 * inset:.3f} re W n\n").encode()
+    body = clip + data + b"\nQ\n"
+    if layout.marks:
+        body += crop_marks(layout, out_w, out_h)
+    stream = StreamObject()
+    stream.set_data(body)
+    page[NameObject("/Contents")] = writer._add_object(stream)
+
+
 def build_pages(sources, layout: Layout, tolerance: float, allow_no_bleed: bool,
                 min_dpi: float) -> tuple[PdfWriter, list[OutPage], int]:
     tw, th, b = layout.trim_w * MM, layout.trim_h * MM, layout.bleed * MM
-    out_w, out_h = tw + 2 * b, th + 2 * b
+    sl = layout.slug                      # paper edge to trim
+    out_w, out_h = tw + 2 * sl, th + 2 * sl
+    inset = sl - b                        # paper edge to bleed
 
     writer = PdfWriter()
     plan: list[OutPage] = []
@@ -346,16 +406,17 @@ def build_pages(sources, layout: Layout, tolerance: float, allow_no_bleed: bool,
         for half in range(halves):
             # x0: where this output page starts, in the physical space of the source.
             x0 = half * tw
-            off_x = 0.0 if has_bleed else b
-            off_y = 0.0 if has_bleed else b
+            off_x = inset + (0.0 if has_bleed else b)
+            off_y = inset + (0.0 if has_bleed else b)
             page = writer.add_blank_page(width=out_w, height=out_h)
             t = (Transformation()
                  .translate(-float(box.left), -float(box.bottom))
                  .scale(scale, scale)
                  .translate(cx + off_x - x0, cy + off_y))
             page.merge_transformed_page(src.page, t, over=True, expand=False)
-            page.trimbox = RectangleObject([b, b, b + tw, b + th])
-            page.bleedbox = RectangleObject([0, 0, out_w, out_h])
+            finish_page(page, writer, layout, out_w, out_h)
+            page.trimbox = RectangleObject([sl, sl, sl + tw, sl + th])
+            page.bleedbox = RectangleObject([inset, inset, out_w - inset, out_h - inset])
             op = OutPage(src, kind, half, has_bleed)
             if dpi_note:
                 op.notes.append(dpi_note)
@@ -410,9 +471,43 @@ def profile_identity(profile: Path):
 
 
 def run_ghostscript(gs: str, src_pdf: Path, out_pdf: Path, profile: Path, title: str,
-                    flatten_dpi: int, layout: Layout) -> None:
+                    flatten_dpi: int, layout: Layout, fmt: str = "x4") -> None:
+    """Make the print file in the chosen format (see FORMATS)."""
+    if fmt == "rgb":
+        finish_pdf(src_pdf, out_pdf, title, layout, profile=None)
+        return
+    if fmt == "x4":
+        with tempfile.TemporaryDirectory() as tmp:
+            cmyk = Path(tmp) / "cmyk.pdf"
+            cmd = [
+                gs, "-q", "-dBATCH", "-dNOPAUSE", "-dSAFER",
+                "-sDEVICE=pdfwrite",
+                "-dCompatibilityLevel=1.6",        # PDF/X-4: transparency stays live
+                "-dPDFSETTINGS=/prepress",
+                "-sColorConversionStrategy=CMYK",
+                "-sProcessColorModel=DeviceCMYK",
+                f"-sOutputICCProfile={profile}",
+                "-dRenderIntent=1", "-dBlackPtComp=1",
+                "-dEmbedAllFonts=true", "-dSubsetFonts=true",
+                "-dAutoRotatePages=/None",
+                "-dDownsampleColorImages=false", "-dDownsampleGrayImages=false",
+                "-dDownsampleMonoImages=false",
+                "-dAutoFilterColorImages=false", "-sColorImageFilter=DCTEncode",
+                "-dAutoFilterGrayImages=false", "-sGrayImageFilter=DCTEncode",
+                f"-sOutputFile={cmyk}",
+                "-c", "<< /ColorImageDict << /QFactor 0.15 /Blend 1 /HSamples [1 1 1 1] /VSamples [1 1 1 1] >> "
+                      "/GrayImageDict << /QFactor 0.15 /Blend 1 /HSamples [1 1 1 1] /VSamples [1 1 1 1] >> "
+                      ">> setdistillerparams",
+                "-f", str(src_pdf),
+            ]
+            res = subprocess.run(cmd, capture_output=True, text=True)
+            if res.returncode != 0 or not cmyk.exists():
+                noise = [l for l in (res.stdout + res.stderr).splitlines() if l.strip()]
+                fail("Ghostscript failed:\n" + "\n".join("    " + l for l in noise[-30:]))
+            finish_pdf(cmyk, out_pdf, title, layout, profile=profile, boxes_from=src_pdf)
+        return
     ident, condition, info = profile_identity(profile)
-    b = layout.bleed * MM
+    sl, b = layout.slug, layout.bleed * MM
     with tempfile.TemporaryDirectory() as tmp:
         # Ghostscript reads the profile through PostScript; a plain path avoids quoting trouble.
         icc_copy = Path(tmp) / "output_intent.icc"
@@ -445,7 +540,7 @@ def run_ghostscript(gs: str, src_pdf: Path, out_pdf: Path, profile: Path, title:
             f"-sOutputFile={out_pdf}",
             "-c", "<< /ColorImageDict << /QFactor 0.15 /Blend 1 /HSamples [1 1 1 1] /VSamples [1 1 1 1] >> "
                   "/GrayImageDict << /QFactor 0.15 /Blend 1 /HSamples [1 1 1 1] /VSamples [1 1 1 1] >> "
-                  f"/PDFXTrimBoxToMediaBoxOffset [{b:.3f} {b:.3f} {b:.3f} {b:.3f}] "
+                  f"/PDFXTrimBoxToMediaBoxOffset [{sl:.3f} {sl:.3f} {sl:.3f} {sl:.3f}] "
                   f"/PDFXBleedBoxToTrimBoxOffset [{b:.3f} {b:.3f} {b:.3f} {b:.3f}] "
                   ">> setdistillerparams",
             "-f", str(pdfx_def), str(src_pdf),
@@ -456,6 +551,84 @@ def run_ghostscript(gs: str, src_pdf: Path, out_pdf: Path, profile: Path, title:
             fail("Ghostscript failed:\n" + "\n".join("    " + l for l in noise[-30:]))
         for line in noise[:10]:
             warn("Ghostscript: " + line)
+
+
+XMP_TEMPLATE = """<?xpacket begin="\ufeff" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about=""
+    xmlns:pdfxid="http://www.npes.org/pdfx/ns/id/"
+    xmlns:pdfx="http://ns.adobe.com/pdfx/1.3/"
+    xmlns:xmp="http://ns.adobe.com/xap/1.0/"
+    xmlns:xmpMM="http://ns.adobe.com/xap/1.0/mm/"
+    xmlns:dc="http://purl.org/dc/elements/1.1/"
+    xmlns:pdf="http://ns.adobe.com/pdf/1.3/">
+   <pdfxid:GTS_PDFXVersion>PDF/X-4</pdfxid:GTS_PDFXVersion>
+   <pdfx:GTS_PDFXVersion>PDF/X-4</pdfx:GTS_PDFXVersion>
+   <xmp:CreateDate>{date}</xmp:CreateDate>
+   <xmp:ModifyDate>{date}</xmp:ModifyDate>
+   <xmp:MetadataDate>{date}</xmp:MetadataDate>
+   <xmp:CreatorTool>Figma + make_print_pdf.py</xmp:CreatorTool>
+   <xmpMM:DocumentID>uuid:{doc}</xmpMM:DocumentID>
+   <xmpMM:InstanceID>uuid:{inst}</xmpMM:InstanceID>
+   <xmpMM:VersionID>1</xmpMM:VersionID>
+   <xmpMM:RenditionClass>default</xmpMM:RenditionClass>
+   <dc:format>application/pdf</dc:format>
+   <dc:title><rdf:Alt><rdf:li xml:lang="x-default">{title}</rdf:li></rdf:Alt></dc:title>
+   <pdf:Producer>make_print_pdf.py</pdf:Producer>
+   <pdf:Trapped>False</pdf:Trapped>
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>
+<?xpacket end="w"?>"""
+
+
+def finish_pdf(src: Path, out: Path, title: str, layout: Layout, profile: Path | None,
+               boxes_from: Path | None = None) -> None:
+    """Set the page boxes and, for CMYK, the PDF/X-4 output intent and metadata."""
+    from xml.sax.saxutils import escape
+    reader = PdfReader(str(src))
+    writer = PdfWriter(clone_from=reader)
+    boxes = PdfReader(str(boxes_from)).pages if boxes_from else reader.pages
+    for page, ref in zip(writer.pages, boxes):
+        for key in ("/MediaBox", "/TrimBox", "/BleedBox"):
+            if key in ref:
+                page[NameObject(key)] = RectangleObject(ref[key])
+        page[NameObject("/CropBox")] = RectangleObject(ref["/MediaBox"])
+        if "/ArtBox" in page:
+            del page["/ArtBox"]
+    now = _dt.datetime.now(_dt.timezone.utc)
+    pdf_date = now.strftime("D:%Y%m%d%H%M%S+00'00'")
+    info = {"/Title": title, "/Producer": "make_print_pdf.py",
+            "/Creator": "Figma + make_print_pdf.py", "/CreationDate": pdf_date, "/ModDate": pdf_date}
+    if profile is not None:
+        ident, condition, desc = profile_identity(profile)
+        icc = StreamObject()
+        icc.set_data(profile.read_bytes())
+        icc[NameObject("/N")] = NumberObject(4)
+        intent = DictionaryObject({
+            NameObject("/Type"): NameObject("/OutputIntent"),
+            NameObject("/S"): NameObject("/GTS_PDFX"),
+            NameObject("/OutputCondition"): TextStringObject(condition),
+            NameObject("/OutputConditionIdentifier"): TextStringObject(ident),
+            NameObject("/Info"): TextStringObject(desc),
+            NameObject("/RegistryName"): TextStringObject("http://www.color.org"),
+            NameObject("/DestOutputProfile"): writer._add_object(icc),
+        })
+        writer._root_object[NameObject("/OutputIntents")] = ArrayObject([writer._add_object(intent)])
+        info["/GTS_PDFXVersion"] = "PDF/X-4"
+        xmp = StreamObject()
+        xmp.set_data(XMP_TEMPLATE.format(
+            date=now.strftime("%Y-%m-%dT%H:%M:%S+00:00"), doc=uuid.uuid4(), inst=uuid.uuid4(),
+            title=escape(title)).encode("utf-8"))
+        xmp[NameObject("/Type")] = NameObject("/Metadata")
+        xmp[NameObject("/Subtype")] = NameObject("/XML")
+        writer._root_object[NameObject("/Metadata")] = writer._add_object(xmp)
+    writer.add_metadata(info)
+    writer._info.get_object()[NameObject("/Trapped")] = NameObject("/False")
+    writer.pdf_header = "%PDF-1.6"
+    with open(out, "wb") as fh:
+        writer.write(fh)
 
 
 def render_thumbnails(gs: str, pdf: Path, out_dir: Path, prefix: str, dpi: int = 24) -> list[Path]:
@@ -500,21 +673,29 @@ def _colorspace_problem(cs) -> str | None:
     return None
 
 
-def preflight(path: Path, layout: Layout, booklet: bool) -> list[str]:
+def preflight(path: Path, layout: Layout, booklet: bool, fmt: str = "x4") -> list[str]:
     issues: list[str] = []
     with open(path, "rb") as fh:
         header = fh.read(8)
-    if not header.startswith(b"%PDF-1.3"):
-        issues.append(f"PDF version is {header.decode(errors='replace').strip()}, PDF/X-1a needs 1.3")
-
     reader = PdfReader(str(path))
     root = reader.trailer["/Root"]
-    intents = _resolve(root.get("/OutputIntents"))
-    if not intents or not any(str(_resolve(i).get("/S")) == "/GTS_PDFX" for i in intents):
-        issues.append("no PDF/X output intent")
     info = reader.metadata or {}
-    if str(info.get("/GTS_PDFXVersion", "")) != "PDF/X-1:2001":
-        issues.append("GTS_PDFXVersion is not 'PDF/X-1:2001'")
+    intents = _resolve(root.get("/OutputIntents"))
+    has_intent = bool(intents) and any(str(_resolve(i).get("/S")) == "/GTS_PDFX" for i in intents)
+    if fmt == "x1a":
+        if not header.startswith(b"%PDF-1.3"):
+            issues.append(f"PDF version is {header.decode(errors='replace').strip()}, PDF/X-1a needs 1.3")
+        if str(info.get("/GTS_PDFXVersion", "")) != "PDF/X-1:2001":
+            issues.append("GTS_PDFXVersion is not 'PDF/X-1:2001'")
+    elif fmt == "x4":
+        version = header.decode(errors="replace").strip()
+        if version not in ("%PDF-1.3", "%PDF-1.4", "%PDF-1.5", "%PDF-1.6"):
+            issues.append(f"PDF version is {version}, PDF/X-4 allows up to 1.6")
+        meta = _resolve(root.get("/Metadata"))
+        if meta is None or b"PDF/X-4" not in meta.get_data():
+            issues.append("PDF/X-4 metadata missing")
+    if fmt in ("x1a", "x4") and not has_intent:
+        issues.append("no PDF/X output intent")
 
     n = len(reader.pages)
     if booklet and n % 4:
@@ -615,8 +796,10 @@ def preflight(path: Path, layout: Layout, booklet: bool) -> list[str]:
         kinds = sorted({k for _, k in hits})
         issues.append(f"{what} on page(s) {', '.join(map(str, pages))}: {'; '.join(kinds)}")
 
-    summarise(rgb_hits, "non-CMYK colour")
-    summarise(transp_hits, "transparency (not allowed in PDF/X-1a)")
+    if fmt != "rgb":
+        summarise(rgb_hits, "non-CMYK colour")
+    if fmt == "x1a":
+        summarise(transp_hits, "transparency (not allowed in PDF/X-1a)")
     summarise(font_hits, "fonts not embedded")
     return issues
 
@@ -651,6 +834,10 @@ def main(argv=None) -> int:
     ap.add_argument("--flatten-dpi", type=int, default=400,
                     help="resolution for flattened transparency, e.g. blurs/glows (default 400)")
     ap.add_argument("--jpeg-quality", type=int, default=95, help="quality for PNG/JPG input (default 95)")
+    ap.add_argument("--format", choices=list(FORMATS), default="x4",
+                    help="x4 = CMYK PDF/X-4, sharp (default); x1a = CMYK PDF/X-1a, flattened; "
+                         "rgb = keep Figma colours")
+    ap.add_argument("--no-marks", action="store_true", help="leave out the crop marks")
     ap.add_argument("--allow-no-bleed", action="store_true",
                     help="accept pages without bleed (the bleed is filled white)")
     ap.add_argument("--not-booklet", action="store_true",
@@ -677,13 +864,13 @@ def main(argv=None) -> int:
     if not args.inputs:
         ap.error("give me a Figma PDF export, image files or a folder")
 
-    layout = Layout(args.size[0], args.size[1], args.bleed)
+    layout = Layout(args.size[0], args.size[1], args.bleed, marks=not args.no_marks)
 
     if args.check_only:
         for f in args.inputs:
             p = Path(f.strip().strip("'\"")).expanduser()
             say(f"Checking {p.name}")
-            issues = preflight(p, layout, not args.not_booklet)
+            issues = preflight(p, layout, not args.not_booklet, args.format)
             for i in issues:
                 warn(i)
             say("  OK: no problems found." if not issues else f"  {len(issues)} problem(s).")
@@ -691,6 +878,7 @@ def main(argv=None) -> int:
 
     gs = find_ghostscript()
     profile = find_profile(args.profile)
+    say(f"Output: {FORMATS[args.format]}{', crop marks' if layout.marks else ''}")
 
     say(f"Trim {layout.trim_w:g} x {layout.trim_h:g} mm, bleed {layout.bleed:g} mm, profile: {profile.name}")
     say("Reading files...")
@@ -716,20 +904,20 @@ def main(argv=None) -> int:
             writer.write(fh)
         if args.keep_rgb:
             shutil.copyfile(rgb, out.with_name(out.stem + " (RGB proof).pdf"))
-        say(f"\nConverting to CMYK / PDF/X-1a with Ghostscript ({len(plan)} pages, this can take a minute)...")
-        run_ghostscript(gs, rgb, out, profile, stem, args.flatten_dpi, layout)
+        say(f"\nMaking the print file ({len(plan)} pages, this can take a minute)...")
+        run_ghostscript(gs, rgb, out, profile, stem, args.flatten_dpi, layout, args.format)
 
     size_mb = out.stat().st_size / 1e6
     say(f"\nSaved: {out}  ({size_mb:.1f} MB)")
 
     say("\nPreflight check:")
-    issues = preflight(out, layout, not args.not_booklet)
+    issues = preflight(out, layout, not args.not_booklet, args.format)
     if dpi_problems:
         issues.append(f"{dpi_problems} image file(s) below 250 dpi at print size (see page list)")
     for i in issues:
         warn(i)
     if not issues:
-        say("  OK: PDF/X-1a, CMYK, fonts embedded, no transparency, trim and bleed set.")
+        say(f"  OK: {FORMATS[args.format]}, fonts embedded, trim and bleed set.")
     say("\nBefore ordering: open the PDF, check the page order and colours, then upload to MOO.")
     if args.open and sys.platform == "darwin":
         subprocess.run(["open", str(out)])
