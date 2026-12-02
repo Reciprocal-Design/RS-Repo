@@ -10,6 +10,7 @@ window.RS_META = {
   "DeepLife/Pathway Animator": { description: "Animated cell signalling pathways, receptor to DEGs", status: "wip" },
   "DeepLife/Cell Motion": { description: "Subtle, organic looping motion for still images, driven by painted masks", status: "wip" },
   "RS/MindLab": { description: "Pixel wave generator with alpha: MP4, transparent WebM and PNG sequence export", status: "wip" },
+  "RS/Print PDF": { description: "Figma export to print-ready PDF/X-1a for MOO: splits spreads, adds bleed, CMYK FOGRA39, preflight check", status: "wip" },
   "RS/Protein Hero": { description: "Next.js hero: studio-lit interactive protein, drag to spin, leans to the cursor", status: "wip" },
   "Toregem/Progress Bar": { description: "Animated tooth growth stages, a circle denting the line as it travels", status: "wip" },
   "Tuari/Shape Mosaic": { description: "Rebuild an image from one SVG shape at different sizes, with subtle looping motion", status: "wip" },
