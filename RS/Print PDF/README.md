@@ -16,17 +16,27 @@ The defaults match the RS booklet: **A5 (148 × 210 mm), 3 mm bleed, no crop mar
 
 ---
 
-## 1. One-time setup (each person, on each Mac)
+## 1. One-time setup
 
-1. Get this folder. It lives in the team repo at `RS/Print PDF`. Pull the
-   latest version with GitHub Desktop, or run `git pull`.
-2. Double-click **`Setup (run once).command`**. It installs Ghostscript (the
+**Where it lives:** Dropbox → `Branding/RS Branding 2026/_Resources/Claude Script/Booklet`.
+Make sure Dropbox has finished syncing this folder before you start.
+
+**First person only (once for the whole team):** files uploaded to Dropbox
+from the web lose their "can be double-clicked" permission. Open **Terminal**,
+type `chmod +x ` (with a space after it), drag both `.command` files from this
+folder into the Terminal window, and press **Enter**. Dropbox syncs that
+permission to everyone else's Mac.
+
+**Everyone, on each Mac:**
+
+1. Double-click **`Setup (run once).command`**. It installs Ghostscript (the
    PDF engine) and two Python libraries, then checks everything.
    - If macOS says the file *"can't be opened because it is from an
      unidentified developer"*, right-click it and choose **Open**, then **Open** again.
+   - If it says you don't have permission to open it, do the `chmod +x` step above.
    - If you don't have Homebrew, the setup opens https://brew.sh. Install
      Homebrew from there, then run the setup again.
-3. The colour profile is usually found automatically, because Adobe Creative
+2. The colour profile is usually found automatically, because Adobe Creative
    Cloud installs `CoatedFOGRA39.icc`. If the check says it's missing, see
    [`profiles/README.md`](profiles/README.md).
 
@@ -100,6 +110,9 @@ part of the image. Pages without effects keep their text as sharp vectors.
 
 ## Options (for running it from Terminal)
 
+In Terminal, type `~/.rs-print-pdf/bin/python ` and drag `make_print_pdf.py`
+into the window, then add the export folder or PDF and any options:
+
 ```bash
 ~/.rs-print-pdf/bin/python make_print_pdf.py <export folder or PDF> [options]
 ```
@@ -122,7 +135,7 @@ part of the image. Pages without effects keep their text as sharp vectors.
 | Problem | Fix |
 |---|---|
 | "unidentified developer" | Right-click the `.command` file and choose **Open**. |
-| "Permission denied" | In Terminal: `chmod +x "Make Print PDF.command" "Setup (run once).command"` |
+| "Permission denied" / "you don't have access privileges" | Do the `chmod +x` step in section 1. |
 | "doesn't match the booklet size" | A frame is the wrong size. Check it against the table in section 2. |
 | "looks like a page without bleed" | The frame is 148 × 210 mm. Make it 154 × 216 mm (436.54 × 612.28 px). |
 | "below 250 dpi" | Re-export the PNGs at 4x, or use the PDF export instead. |

@@ -1,6 +1,7 @@
 #!/bin/bash
 # One-time setup for Make Print PDF. Double-click to run (macOS).
 cd "$(dirname "$0")" || exit 1
+chmod +x "Make Print PDF.command" make_print_pdf.py 2>/dev/null
 VENV="$HOME/.rs-print-pdf"
 echo "== Make Print PDF: setup =="
 echo
