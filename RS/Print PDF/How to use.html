@@ -45,7 +45,7 @@
 <body>
 <div class="wrap">
   <h1>Make Print PDF</h1>
-  <p class="lead">Turns pages exported from Figma into a print-ready PDF for MOO: A5, 3 mm bleed, CMYK colours, PDF/X-1a.</p>
+  <p class="lead">Turns pages exported from Figma into a print-ready PDF for MOO: A5, 3 mm bleed, crop marks, print colours.</p>
 
   <section>
     <h2>What's in this folder</h2>
@@ -119,12 +119,12 @@ App files - do not open   <span class="muted">← the engine; leave it alone</sp
       <tr><td><b>It won't open</b> (“permission” or “access privileges”)</td><td>Open <b>Terminal</b> (Cmd + Space, type Terminal). Type <code>chmod +x</code> and a space, drag <b>Setup (run once)</b> into the window, press Enter. Then run Setup. It fixes “Make Print PDF” for you.</td></tr>
       <tr><td>“Unidentified developer”</td><td>Right-click the file → <b>Open</b> → <b>Open</b>.</td></tr>
       <tr><td>The page says “The app isn't running” or “Failed to fetch”</td><td>Close the tab and double-click <b>Make Print PDF</b> again. Don't close the small window in your Dock until you've clicked Finish.</td></tr>
-      <tr><td>The printer rejects the PDF/X-4 file</td><td>Make it again with <b>CMYK, flattened (PDF/X-1a)</b>.</td></tr>
+      <tr><td>The printer rejects the PDF/X-4 file</td><td>Make it again with <b>Keep Figma colours (RGB)</b>, which is how earlier booklets were sent, or <b>CMYK, flattened (PDF/X-1a)</b>.</td></tr>
       <tr><td>“Setup needed” at the top of the page</td><td>Run <b>Setup (run once)</b>. If it mentions a colour profile and you don't have Adobe Creative Cloud, see <code>profiles/README.md</code> inside “App files - do not open”.</td></tr>
       <tr><td>“doesn't match the booklet size” / “without bleed”</td><td>A Figma frame is the wrong size. Check it against the table above.</td></tr>
       <tr><td>“Low resolution”</td><td>Export from Figma as PDF, or as PNG at 4x.</td></tr>
     </table>
-    <p class="muted" style="font-size:14px;margin:12px 0 0">For a second opinion on a finished file: Acrobat Pro → Print Production → Preflight → PDF/X-1a → Verify compliance.</p>
+    <p class="muted" style="font-size:14px;margin:12px 0 0">For a second opinion on a finished file: Acrobat Pro → Print Production → Preflight → choose PDF/X-4 (or PDF/X-1a) → Verify compliance.</p>
   </section>
 </div>
 </body>

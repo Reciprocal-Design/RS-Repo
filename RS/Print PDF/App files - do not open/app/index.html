@@ -147,7 +147,7 @@
   <header>
     <div>
       <h1>Make Print PDF</h1>
-      <p class="sub">Figma export → print-ready PDF for MOO (CMYK, bleed, PDF/X-1a)</p>
+      <p class="sub">Figma export → print-ready PDF for MOO (print colours, bleed, crop marks)</p>
     </div>
     <span class="pill" id="status"><span class="dot"></span><span>Checking…</span></span>
   </header>
@@ -260,7 +260,7 @@ const $ = id => document.getElementById(id);
 let session = null, order = [], analyseTimer = null, lastAnalyse = 0;
 let view = "bleed", colour = "rgb", rgbPages = [], cmykPages = [], geom = null;
 
-const NOT_RUNNING = "The app isn't running. Close this tab, then double-click \u201cMake Print PDF\u201d in the Booklet folder. It opens this page for you. Keep the Terminal window that appears open while you work.";
+const NOT_RUNNING = "The app isn't running. Close this tab, then double-click “Make Print PDF” in the Booklet folder. It opens this page for you, plus a small window in your Dock that keeps it running: leave that until you click Finish.";
 
 async function api(path, body) {
   let res;
