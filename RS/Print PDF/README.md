@@ -5,6 +5,8 @@ you don't need the old JPEG → InDesign route.
 
 The script:
 
+- opens as a simple page in your web browser: drag in the Figma export,
+  check the pages, download the PDF
 - splits two-page spreads into single pages, each with its own bleed
 - converts the colour to **CMYK (Coated FOGRA39)**
 - flattens transparency
@@ -70,24 +72,24 @@ the right physical size. The current booklet frames already use them.
 
 1. **Export from Figma:** select all the page frames. In the right-hand panel,
    go to **Export**, set the format to **PDF** and click **Export _n_ layers**.
-   Figma downloads a zip with one PDF per frame. Unzip it.
+   Figma downloads a zip. You don't need to unzip it.
    - If Figma's PDF export fails, flatten the heaviest effect layers first
      (select them, then right-click → **Flatten** or **Rasterize selection**).
      The usual culprits are big background blurs and glows.
-   - **Fallback:** export **PNG at 4x** instead and use that folder. It works
-     the same way, but text becomes pixels at about 290 dpi.
-2. Double-click **`Make Print PDF.command`**. Drag the unzipped folder (or a
-   single PDF) into the window and press **Enter**.
-3. Read what it prints:
-   - **Page order:** check this matches the booklet.
-   - **Preflight check:** lines starting with `!` must be fixed before
-     printing, unless you know why they're there.
-4. The finished file is saved next to your export as **`<name> - PRINT.pdf`**
-   and opens automatically. Flick through it, then check:
-   - page order
-   - that nothing important sits near the trim
-   - colours
-5. Upload it to MOO, check their on-screen proof, and order.
+   - **Fallback:** export **PNG at 4x** instead. It works the same way, but text
+     becomes pixels at about 290 dpi.
+2. Double-click **`Make Print PDF.command`**. A Terminal window opens (leave it
+   open) and the app opens in your web browser.
+3. **Step 1 in the app:** drag the zip from Figma onto the page. PDFs, PNGs or
+   a whole folder work too.
+4. **Step 2:** check the pages. They're laid out like the printed booklet, with
+   a pink line where the paper is cut. Use the arrows to fix the order if needed,
+   and read any orange notes.
+5. **Step 3:** type a file name and click **Make print PDF**. After a minute it
+   shows the pages in print colours, lists anything to fix, and gives you a
+   **Download** button.
+6. Upload the downloaded PDF to MOO, check their on-screen proof, and order.
+7. When you're done, close the browser tab and the Terminal window.
 
 > Want a second opinion? Acrobat Pro → **Print Production → Preflight →
 > PDF/X-1a → Verify compliance**.
@@ -101,7 +103,8 @@ opacity, blurs, glows, shadows or blend modes is flattened into one CMYK image
 at **400 dpi**, which is above MOO's 300 dpi, and the text on that page becomes
 part of the image. Pages without effects keep their text as sharp vectors.
 
-- For very small text, use `--flatten-dpi 600`.
+- For very small text, tick **Extra-sharp text** in the app's Settings (or use
+  `--flatten-dpi 600` in Terminal).
 - To keep the text as vectors on effect-heavy pages, use the Acrobat route. Run
   the script with `--keep-rgb`, open the `(RGB proof).pdf` it saves in Acrobat
   Pro, and go to **Print Production → Preflight → PDF/X-1a → Convert to
@@ -111,7 +114,7 @@ part of the image. Pages without effects keep their text as sharp vectors.
 **Other sizes and products:** use the options below, e.g. an A4 flyer:
 `--size A4 --not-booklet`.
 
-## Options (for running it from Terminal)
+## Options (for running it from Terminal, without the app)
 
 In Terminal, type `~/.rs-print-pdf/bin/python ` and drag `make_print_pdf.py`
 into the window, then add the export folder or PDF and any options:
@@ -141,6 +144,7 @@ into the window, then add the export folder or PDF and any options:
 | "Permission denied" / "you don't have access privileges" | In Terminal, type `chmod +x `, drag both `.command` files in, press Enter. |
 | "doesn't match the booklet size" | A frame is the wrong size. Check it against the table in section 2. |
 | "looks like a page without bleed" | The frame is 148 × 210 mm. Make it 154 × 216 mm (436.54 × 612.28 px). |
+| The app page says "expired" or stops responding | Close it and double-click `Make Print PDF.command` again. It also stops by itself after 45 minutes unused. |
 | "below 250 dpi" | Re-export the PNGs at 4x, or use the PDF export instead. |
 | "No FOGRA39 colour profile found" | See [`profiles/README.md`](profiles/README.md). |
 | "Ghostscript is not installed" | Run the setup again, or in Terminal: `brew install ghostscript`. |

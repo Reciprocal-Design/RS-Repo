@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Make Print PDF</title>
+<style>
+  :root {
+    --bg: #f4f4f1;
+    --surface: #ffffff;
+    --surface-2: #f8f8f6;
+    --text: #1b1b1a;
+    --muted: #6b6b66;
+    --border: #e1e1dc;
+    --accent: #2f5bd3;
+    --accent-text: #ffffff;
+    --accent-soft: #e9eefc;
+    --ok: #1f7a46;
+    --ok-soft: #e5f4ea;
+    --warn: #9a5b00;
+    --warn-soft: #fdf1dc;
+    --bad: #b42318;
+    --bad-soft: #fdeceb;
+    --trim: rgba(230, 40, 90, 0.9);
+    --page-shadow: 0 1px 2px rgba(0,0,0,.08), 0 2px 8px rgba(0,0,0,.06);
+    --radius: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #121212; --surface: #1c1c1b; --surface-2: #232322; --text: #ececea;
+      --muted: #9a9a94; --border: #2f2f2d; --accent: #7fa1ff; --accent-text: #0f1530;
+      --accent-soft: #1f2940; --ok: #5fd08f; --ok-soft: #15291d; --warn: #f0b456;
+      --warn-soft: #2e2413; --bad: #ff7b72; --bad-soft: #321716;
+      --page-shadow: 0 1px 2px rgba(0,0,0,.5), 0 2px 10px rgba(0,0,0,.4);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #121212; --surface: #1c1c1b; --surface-2: #232322; --text: #ececea;
+    --muted: #9a9a94; --border: #2f2f2d; --accent: #7fa1ff; --accent-text: #0f1530;
+    --accent-soft: #1f2940; --ok: #5fd08f; --ok-soft: #15291d; --warn: #f0b456;
+    --warn-soft: #2e2413; --bad: #ff7b72; --bad-soft: #321716;
+    --page-shadow: 0 1px 2px rgba(0,0,0,.5), 0 2px 10px rgba(0,0,0,.4);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 40px 16px 80px; }
+  header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 28px; }
+  h1 { margin: 0; font-size: 26px; letter-spacing: -0.02em; }
+  .sub { margin: 4px 0 0; color: var(--muted); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 13px; background: var(--surface); border: 1px solid var(--border); color: var(--muted); }
+  .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .pill.ok .dot { background: var(--ok); }
+  .pill.bad .dot { background: var(--bad); }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 22px; margin-bottom: 18px; }
+  .card h2 { margin: 0 0 4px; font-size: 17px; display: flex; align-items: center; gap: 10px; }
+  .step { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600; flex: none; }
+  .card > p.hint { margin: 0 0 16px 34px; color: var(--muted); font-size: 14px; }
+  .card.disabled { opacity: .5; pointer-events: none; }
+
+  .drop { border: 2px dashed var(--border); border-radius: var(--radius); padding: 34px 16px; text-align: center; background: var(--surface-2); transition: border-color .15s, background .15s; cursor: pointer; }
+  .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop strong { display: block; font-size: 16px; margin-bottom: 4px; }
+  .drop span { color: var(--muted); font-size: 14px; }
+  .drop.compact { padding: 14px 16px; }
+  .drop.compact strong { font-size: 14px; display: inline; margin: 0; }
+
+  button, .btn { font: inherit; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: 7px 14px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; }
+  button:hover, .btn:hover { border-color: var(--muted); }
+  button:disabled { opacity: .5; cursor: default; }
+  .primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; padding: 10px 20px; }
+  .primary:hover { filter: brightness(1.08); border-color: var(--accent); }
+  .icon { padding: 4px 8px; font-size: 13px; line-height: 1; }
+  .link { border: none; background: none; color: var(--accent); padding: 0; }
+
+  .files { list-style: none; margin: 14px 0 0; padding: 0; border: 1px solid var(--border); border-radius: 10px; overflow: auto; max-height: 232px; }
+  .files li { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-top: 1px solid var(--border); font-size: 14px; }
+  .files li:first-child { border-top: none; }
+  .files .n { color: var(--muted); width: 22px; text-align: right; font-variant-numeric: tabular-nums; }
+  .files .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .files .acts { display: flex; gap: 4px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+  .spacer { flex: 1; }
+
+  .settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px 22px; margin-top: 4px; }
+  label.field { display: grid; gap: 4px; font-size: 14px; color: var(--muted); }
+  select, input[type=text], input[type=number] { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; width: 100%; }
+  label.check { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
+  label.check input { margin-top: 3px; }
+  label.check small { display: block; color: var(--muted); }
+  details { margin-top: 14px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+
+  .msgs { display: grid; gap: 8px; margin-bottom: 16px; }
+  .msg { padding: 10px 14px; border-radius: 10px; font-size: 14px; white-space: pre-line; }
+  .msg.warn { background: var(--warn-soft); color: var(--warn); }
+  .msg.bad { background: var(--bad-soft); color: var(--bad); }
+  .msg.ok { background: var(--ok-soft); color: var(--ok); }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-bottom: 14px; font-size: 14px; color: var(--muted); }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg button { border: none; border-radius: 0; padding: 5px 12px; font-size: 13px; }
+  .seg button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+  .spreads { display: flex; flex-wrap: wrap; gap: 26px 22px; }
+  .spread { display: flex; flex-direction: column; gap: 6px; }
+  .spread .pair { display: flex; }
+  .spread.single-right .pair { padding-left: var(--pw); }
+  .page { position: relative; width: var(--pw); aspect-ratio: var(--ar); background: #fff; box-shadow: var(--page-shadow); overflow: hidden; }
+  .page img { position: absolute; display: block; width: 100%; height: 100%; }
+  .trimmed .page img { width: var(--zoom); height: var(--zoom); left: var(--off); top: var(--off); }
+  .page .cut { position: absolute; inset: var(--inset); border: 1px dashed var(--trim); pointer-events: none; }
+  .trimmed .page .cut { display: none; }
+  .page .flag { position: absolute; right: 4px; top: 4px; background: var(--warn); color: #fff; font-size: 11px; border-radius: 4px; padding: 0 5px; }
+  .spread .cap { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); gap: 8px; }
+  .spread .cap span { max-width: var(--pw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .spread.single-right .cap { justify-content: flex-end; }
+
+  .busy { display: none; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; }
+  .busy.on { display: inline-flex; }
+  .spin { width: 16px; height: 16px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .result { margin-top: 18px; display: none; }
+  .result.on { display: block; }
+  .download { font-size: 16px; padding: 12px 22px; }
+  .meta { color: var(--muted); font-size: 13px; margin-top: 8px; }
+  ul.issues { margin: 6px 0 0; padding-left: 18px; }
+  .empty { color: var(--muted); font-size: 14px; }
+  footer { color: var(--muted); font-size: 13px; margin-top: 26px; }
+  @media (max-width: 600px) {
+    .card { padding: 16px; }
+    .card > p.hint { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Make Print PDF</h1>
+      <p class="sub">Figma export → print-ready PDF for MOO (CMYK, bleed, PDF/X-1a)</p>
+    </div>
+    <span class="pill" id="status"><span class="dot"></span><span>Checking…</span></span>
+  </header>
+
+  <div class="msgs" id="setupMsgs"></div>
+
+  <!-- 1. Add files -->
+  <section class="card" id="card1">
+    <h2><span class="step">1</span>Add your Figma export</h2>
+    <p class="hint">Drop the zip Figma downloaded. PDFs, PNGs, JPGs or a whole folder work too.</p>
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="Add files">
+      <strong>Drag files here</strong>
+      <span>or click to choose them</span>
+    </div>
+    <input type="file" id="picker" multiple accept=".zip,.pdf,.png,.jpg,.jpeg,.tif,.tiff,.webp" hidden>
+    <div id="fileArea" hidden>
+      <ul class="files" id="files"></ul>
+      <div class="row">
+        <span class="empty">Use the arrows to change the order. Cover goes first and Back Cover last automatically.</span>
+        <span class="spacer"></span>
+        <button id="clear">Start again</button>
+      </div>
+    </div>
+    <details>
+      <summary>Settings (the defaults are right for the A5 booklet)</summary>
+      <div class="settings" style="margin-top:14px">
+        <label class="field">Page size
+          <select id="size">
+            <option value="A5" selected>A5 (148 × 210 mm)</option>
+            <option value="A4">A4 (210 × 297 mm)</option>
+            <option value="A6">A6 (105 × 148 mm)</option>
+            <option value="DL">DL (99 × 210 mm)</option>
+          </select>
+        </label>
+        <label class="field">Bleed
+          <select id="bleed">
+            <option value="2">2 mm</option>
+            <option value="3" selected>3 mm</option>
+            <option value="5">5 mm</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" id="booklet" checked>
+          <span>Stapled booklet<small>Warn if the page count isn't a multiple of 4</small></span></label>
+        <label class="check"><input type="checkbox" id="sharpText">
+          <span>Extra-sharp text<small>For tiny text on pages with effects. Bigger file.</small></span></label>
+        <label class="check"><input type="checkbox" id="allowNoBleed">
+          <span>Allow pages without bleed<small>The edge is filled white instead</small></span></label>
+      </div>
+    </details>
+  </section>
+
+  <!-- 2. Check pages -->
+  <section class="card disabled" id="card2">
+    <h2><span class="step">2</span>Check the pages</h2>
+    <p class="hint">Make sure the order is right and nothing important sits outside the pink cut line.</p>
+    <div class="msgs" id="pageMsgs"></div>
+    <div class="toolbar">
+      <div class="seg" id="viewSeg">
+        <button data-v="bleed" class="on">With cut lines</button>
+        <button data-v="trimmed">As printed</button>
+      </div>
+      <div class="seg" id="colourSeg" hidden>
+        <button data-c="rgb">Screen colours</button>
+        <button data-c="cmyk">Print colours</button>
+      </div>
+      <span class="busy" id="busy2"><span class="spin"></span><span>Reading pages…</span></span>
+    </div>
+    <div class="spreads" id="spreads"><p class="empty">Your pages appear here.</p></div>
+  </section>
+
+  <!-- 3. Make PDF -->
+  <section class="card disabled" id="card3">
+    <h2><span class="step">3</span>Make the print PDF</h2>
+    <p class="hint">Converts the colours for print, adds the cut marks the printer needs and checks the file.</p>
+    <div class="row">
+      <label class="field" style="flex:1; min-width:220px">File name
+        <input type="text" id="name" value="RS Booklet">
+      </label>
+    </div>
+    <div class="row">
+      <button class="primary" id="make">Make print PDF</button>
+      <span class="busy" id="busy3"><span class="spin"></span><span>Converting. This can take a minute…</span></span>
+    </div>
+    <div class="result" id="result">
+      <div class="msgs" id="resultMsgs"></div>
+      <a class="btn primary download" id="download" href="#">Download PDF</a>
+      <div class="meta" id="meta"></div>
+    </div>
+  </section>
+
+  <footer>Runs only on this computer. Keep the Terminal window open while you use this page.</footer>
+</div>
+
+<script>
+const TOKEN = "__TOKEN__";
+const $ = id => document.getElementById(id);
+let session = null, order = [], analyseTimer = null, lastAnalyse = 0;
+let view = "bleed", colour = "rgb", rgbPages = [], cmykPages = [], geom = null;
+
+async function api(path, body) {
+  const res = await fetch(path, {
+    method: body === undefined ? "GET" : "POST",
+    headers: { "X-Token": TOKEN, "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify({ session, ...body }),
+  });
+  const data = await res.json().catch(() => ({ error: "The app stopped responding. Double-click 'Make Print PDF' again." }));
+  if (!res.ok || data.error) { const err = new Error(data.error || "Something went wrong."); err.data = data; throw err; }
+  return data;
+}
+
+function settings() {
+  return {
+    size: $("size").value, bleed: +$("bleed").value,
+    booklet: $("booklet").checked, sharpText: $("sharpText").checked,
+    allowNoBleed: $("allowNoBleed").checked,
+  };
+}
+
+function msg(box, kind, text) {
+  const d = document.createElement("div");
+  d.className = "msg " + kind; d.textContent = text; $(box).appendChild(d);
+}
+
+async function init() {
+  try {
+    const st = await api("/api/status");
+    const pill = $("status");
+    if (st.problems.length) {
+      pill.className = "pill bad"; pill.lastElementChild.textContent = "Setup needed";
+      st.problems.forEach(p => msg("setupMsgs", "bad", p));
+    } else {
+      pill.className = "pill ok"; pill.lastElementChild.textContent = "Ready · " + st.profile;
+    }
+    session = (await api("/api/session", {})).session;
+  } catch (e) { msg("setupMsgs", "bad", e.message); }
+  setInterval(() => fetch("/api/ping?t=" + TOKEN).catch(() => {}), 60000);
+}
+
+/* ---------- adding files ---------- */
+async function entriesToFiles(items) {
+  const out = [];
+  async function walk(entry) {
+    if (entry.isFile) {
+      await new Promise(r => entry.file(f => { out.push(f); r(); }, r));
+    } else if (entry.isDirectory) {
+      const reader = entry.createReader();
+      let batch;
+      do {
+        batch = await new Promise(r => reader.readEntries(r, () => r([])));
+        for (const e of batch) await walk(e);
+      } while (batch.length);
+    }
+  }
+  for (const it of items) {
+    const entry = it.webkitGetAsEntry && it.webkitGetAsEntry();
+    if (entry) await walk(entry); else if (it.getAsFile()) out.push(it.getAsFile());
+  }
+  return out;
+}
+
+async function upload(files) {
+  if (!session || !files.length) return;
+  $("setupMsgs").querySelectorAll(".msg.warn").forEach(n => n.remove());
+  const busy = $("busy2"); busy.classList.add("on");
+  let done = 0;
+  for (const f of files) {
+    if (f.name.startsWith(".")) continue;
+    busy.lastElementChild.textContent = `Adding ${++done} of ${files.length}: ${f.name}`;
+    try {
+      const res = await fetch(`/api/upload?s=${session}`, {
+        method: "POST", headers: { "X-Token": TOKEN, "X-Filename": encodeURIComponent(f.name) }, body: f,
+      });
+      const data = await res.json();
+      if (data.error) msg("setupMsgs", "warn", data.error);
+    } catch (e) { msg("setupMsgs", "warn", `Couldn't add ${f.name}.`); }
+  }
+  busy.lastElementChild.textContent = "Reading pages…";
+  order = null;
+  await analyse();
+}
+
+const drop = $("drop");
+drop.addEventListener("click", () => $("picker").click());
+drop.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") $("picker").click(); });
+$("picker").addEventListener("change", e => { upload([...e.target.files]); e.target.value = ""; });
+["dragenter", "dragover"].forEach(t => document.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(t => document.addEventListener(t, e => { e.preventDefault(); if (t === "drop" || e.target === document.documentElement) drop.classList.remove("over"); }));
+document.addEventListener("drop", async e => {
+  drop.classList.remove("over");
+  const files = await entriesToFiles([...e.dataTransfer.items]);
+  upload(files);
+});
+
+$("clear").addEventListener("click", async () => {
+  lastAnalyse++; clearTimeout(analyseTimer);
+  order = []; rgbPages = []; cmykPages = []; colour = "rgb";
+  $("colourSeg").hidden = true; $("busy2").classList.remove("on");
+  $("fileArea").hidden = true; drop.classList.remove("compact");
+  drop.querySelector("strong").textContent = "Drag files here";
+  $("spreads").innerHTML = '<p class="empty">Your pages appear here.</p>';
+  $("pageMsgs").innerHTML = ""; resetResult();
+  $("card2").classList.add("disabled"); $("card3").classList.add("disabled");
+  await api("/api/clear", {}).catch(() => {});
+});
+
+function renderFiles() {
+  const ul = $("files"); ul.innerHTML = "";
+  order.forEach((name, i) => {
+    const li = document.createElement("li");
+    li.innerHTML = `<span class="n">${i + 1}</span><span class="name"></span><span class="acts">
+      <button class="icon" title="Move up" ${i === 0 ? "disabled" : ""}>↑</button>
+      <button class="icon" title="Move down" ${i === order.length - 1 ? "disabled" : ""}>↓</button>
+      <button class="icon" title="Remove">✕</button></span>`;
+    li.querySelector(".name").textContent = name;
+    const [up, down, rm] = li.querySelectorAll("button");
+    up.onclick = () => { [order[i - 1], order[i]] = [order[i], order[i - 1]]; scheduleAnalyse(); renderFiles(); };
+    down.onclick = () => { [order[i + 1], order[i]] = [order[i], order[i + 1]]; scheduleAnalyse(); renderFiles(); };
+    rm.onclick = async () => { await api("/api/remove", { file: name }).catch(() => {}); order.splice(i, 1); renderFiles(); order.length ? scheduleAnalyse() : $("clear").click(); };
+    ul.appendChild(li);
+  });
+  const has = order.length > 0;
+  $("fileArea").hidden = !has;
+  drop.classList.toggle("compact", has);
+  drop.querySelector("strong").textContent = has ? "Add more files" : "Drag files here";
+}
+
+/* ---------- checking pages ---------- */
+function scheduleAnalyse() { resetResult(); clearTimeout(analyseTimer); analyseTimer = setTimeout(analyse, 350); }
+["size", "bleed", "booklet", "sharpText", "allowNoBleed"].forEach(id => $(id).addEventListener("change", () => order && order.length && scheduleAnalyse()));
+
+async function analyse() {
+  const ticket = ++lastAnalyse;
+  $("busy2").classList.add("on"); $("pageMsgs").innerHTML = "";
+  try {
+    const data = await api("/api/analyse", { order, settings: settings() });
+    if (ticket !== lastAnalyse) return;
+    order = data.files; renderFiles();
+    rgbPages = data.pages; cmykPages = []; geom = data;
+    data.warnings.forEach(w => msg("pageMsgs", "warn", w));
+    $("card2").classList.remove("disabled"); $("card3").classList.remove("disabled");
+    $("colourSeg").hidden = true; colour = "rgb";
+    drawPages();
+  } catch (e) {
+    if (ticket !== lastAnalyse) return;
+    msg("pageMsgs", "bad", e.message);
+    $("card2").classList.remove("disabled"); $("card3").classList.add("disabled");
+    $("spreads").innerHTML = ""; rgbPages = []; cmykPages = [];
+    if (e.data && e.data.files) { order = e.data.files; renderFiles(); }
+  } finally { if (ticket === lastAnalyse) $("busy2").classList.remove("on"); }
+}
+
+function drawPages() {
+  const pages = colour === "cmyk" && cmykPages.length ? cmykPages : rgbPages;
+  const box = $("spreads"); box.innerHTML = "";
+  if (!pages.length || !geom) return;
+  const W = geom.trimW + 2 * geom.bleed, H = geom.trimH + 2 * geom.bleed;
+  const pw = Math.round(Math.min(150, 150 * (210 / geom.trimH) * (geom.trimW / 148)));
+  box.style.setProperty("--pw", pw + "px");
+  box.style.setProperty("--ar", view === "trimmed" ? `${geom.trimW} / ${geom.trimH}` : `${W} / ${H}`);
+  box.style.setProperty("--inset", `${(geom.bleed / H) * 100}% ${(geom.bleed / W) * 100}%`);
+  box.style.setProperty("--zoom", `${(W / geom.trimW) * 100}%`);
+  box.style.setProperty("--off", `-${(geom.bleed / geom.trimW) * 100}%`);
+  box.classList.toggle("trimmed", view === "trimmed");
+
+  // Booklet layout: page 1 on its own (right), then pairs, last page on its own if odd.
+  const groups = [[0]];
+  for (let i = 1; i < pages.length; i += 2) groups.push(i + 1 < pages.length ? [i, i + 1] : [i]);
+  groups.forEach((g, gi) => {
+    const s = document.createElement("div");
+    s.className = "spread" + (gi === 0 ? " single-right" : "");
+    const pair = document.createElement("div"); pair.className = "pair";
+    g.forEach(i => {
+      const p = pages[i];
+      const d = document.createElement("div"); d.className = "page";
+      d.title = `Page ${i + 1}: ${p.label}` + (p.notes.length ? "\n" + p.notes.join("\n") : "");
+      d.innerHTML = `<img alt="Page ${i + 1}" loading="lazy" src="${p.thumb}"><div class="cut"></div>` +
+        (p.notes.some(n => n.includes("low") || n.includes("no bleed")) ? `<span class="flag">!</span>` : "");
+      pair.appendChild(d);
+    });
+    s.appendChild(pair);
+    const cap = document.createElement("div"); cap.className = "cap";
+    g.forEach(i => { const sp = document.createElement("span"); sp.textContent = `${i + 1} · ${pages[i].label.replace(/\.(pdf|png|jpe?g|tiff?|webp)/i, "")}`; cap.appendChild(sp); });
+    s.appendChild(cap);
+    box.appendChild(s);
+  });
+}
+
+$("viewSeg").addEventListener("click", e => {
+  if (!e.target.dataset.v) return; view = e.target.dataset.v;
+  [...$("viewSeg").children].forEach(b => b.classList.toggle("on", b === e.target)); drawPages();
+});
+$("colourSeg").addEventListener("click", e => {
+  if (!e.target.dataset.c) return; colour = e.target.dataset.c;
+  [...$("colourSeg").children].forEach(b => b.classList.toggle("on", b === e.target)); drawPages();
+});
+
+/* ---------- making the PDF ---------- */
+function resetResult() {
+  $("result").classList.remove("on"); $("resultMsgs").innerHTML = "";
+  if (cmykPages.length) { cmykPages = []; colour = "rgb"; $("colourSeg").hidden = true; drawPages(); }
+}
+
+$("make").addEventListener("click", async () => {
+  resetResult();
+  $("make").disabled = true; $("busy3").classList.add("on");
+  try {
+    const data = await api("/api/convert", { order, settings: settings(), name: $("name").value });
+    cmykPages = data.pages; colour = "cmyk"; geom = data;
+    $("colourSeg").hidden = false;
+    [...$("colourSeg").children].forEach(b => b.classList.toggle("on", b.dataset.c === "cmyk"));
+    drawPages();
+    if (!data.issues.length) {
+      msg("resultMsgs", "ok", "✓ Ready for MOO: PDF/X-1a, CMYK, fonts embedded, trim and bleed set.");
+    } else {
+      const d = document.createElement("div"); d.className = "msg warn";
+      d.innerHTML = "<strong>Check these before you order:</strong><ul class='issues'></ul>";
+      data.issues.forEach(t => { const li = document.createElement("li"); li.textContent = t; d.querySelector("ul").appendChild(li); });
+      $("resultMsgs").appendChild(d);
+    }
+    msg("resultMsgs", "ok", "The pages above now show the print colours. Bright blues and greens look duller in print; switch to “Screen colours” to compare.");
+    $("download").href = data.download;
+    $("download").textContent = "Download " + data.filename;
+    $("meta").textContent = `${data.pages.length} pages · ${data.sizeMB} MB · colour profile ${data.profile}`;
+    $("result").classList.add("on");
+  } catch (e) {
+    msg("resultMsgs", "bad", e.message); $("result").classList.add("on");
+    $("download").style.display = "none";
+  } finally {
+    $("make").disabled = false; $("busy3").classList.remove("on");
+    if ($("resultMsgs").querySelector(".msg.bad") === null) $("download").style.display = "";
+  }
+});
+
+init();
+</script>
+</body>
+</html>

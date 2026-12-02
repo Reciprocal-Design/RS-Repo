@@ -61,6 +61,14 @@ except ImportError:  # pragma: no cover
     Image = None  # only needed for PNG/JPG input
 
 MM = 72.0 / 25.4  # points per millimetre
+
+
+class PrintError(Exception):
+    """A problem the person can fix; the message is shown as-is."""
+
+
+def fail(msg: str):
+    raise PrintError(msg)
 HERE = Path(__file__).resolve().parent
 
 # Paper sizes the --size option understands (width x height in mm, portrait).
@@ -127,23 +135,21 @@ def find_ghostscript() -> str:
     for path in ("/opt/homebrew/bin/gs", "/usr/local/bin/gs"):
         if os.path.exists(path):
             return path
-    sys.exit(
-        "Ghostscript is not installed. Run the 'Setup (run once)' file in this folder,\n"
-        "or install it with:  brew install ghostscript"
-    )
+    fail("Ghostscript is not installed. Run the 'Setup (run once)' file in this folder,\n"
+         "or install it with:  brew install ghostscript")
 
 
 def find_profile(explicit: str | None) -> Path:
     if explicit:
         p = Path(explicit).expanduser()
         if not p.exists():
-            sys.exit(f"Colour profile not found: {p}")
+            fail(f"Colour profile not found: {p}")
         return p
     for pattern in PROFILE_SEARCH:
         hits = sorted(glob.glob(pattern))
         if hits:
             return Path(hits[0])
-    sys.exit(
+    fail(
         "No FOGRA39 colour profile found.\n"
         "  - If you have Adobe Creative Cloud, it should already be installed; check\n"
         "    /Library/Application Support/Adobe/Color/Profiles/Recommended/CoatedFOGRA39.icc\n"
@@ -175,7 +181,7 @@ class SourcePage:
 
 def image_to_page(path: Path, quality: int):
     if Image is None:
-        sys.exit("Pillow is needed for PNG/JPG input. Run the setup file, or: python3 -m pip install --user pillow")
+        fail("Pillow is needed for PNG/JPG input. Run the setup file, or: python3 -m pip install --user pillow")
     with Image.open(path) as im:
         im.load()
         if im.mode in ("RGBA", "LA", "P"):
@@ -213,7 +219,7 @@ def expand_inputs(inputs: list[str]) -> list[str]:
     return out
 
 
-def collect_sources(inputs: list[str], jpeg_quality: int) -> list[SourcePage]:
+def collect_sources(inputs: list[str], jpeg_quality: int, sort: bool = True) -> list[SourcePage]:
     files: list[Path] = []
     for raw in inputs:
         p = Path(raw.strip().strip("'\"")).expanduser()
@@ -225,11 +231,12 @@ def collect_sources(inputs: list[str], jpeg_quality: int) -> list[SourcePage]:
         elif p.is_file():
             files.append(p)
         else:
-            sys.exit(f"Not found: {p}")
+            fail(f"Not found: {p}")
     if not files:
-        sys.exit("No PDF or image files found in what you gave me.")
+        fail("No PDF or image files found in what you gave me.")
 
-    files.sort(key=lambda f: order_key(f.stem))
+    if sort:
+        files.sort(key=lambda f: order_key(f.stem))
 
     sources: list[SourcePage] = []
     for f in files:
@@ -288,8 +295,8 @@ def classify(src: SourcePage, layout: Layout, tolerance: float):
     err, kind, w, h, n, bleed = best
     if err > tolerance:
         exp = ", ".join(f"{k} {v[0]:g} x {v[1]:g} mm" for k, v in layout.kinds().items())
-        sys.exit(
-            f"\n'{src.label}' is {src.width:.1f} x {src.height:.1f} "
+        fail(
+            f"'{src.label}' is {src.width:.1f} x {src.height:.1f} "
             f"(ratio {ratio:.4f}), which doesn't match the booklet size.\n"
             f"Expected the shape of one of: {exp}.\n"
             f"Check the frame size in Figma, or the --size/--bleed options."
@@ -310,13 +317,13 @@ def build_pages(sources, layout: Layout, tolerance: float, allow_no_bleed: bool,
         kind, phys_w, phys_h, halves, has_bleed = classify(src, layout, tolerance)
 
         if not has_bleed and not allow_no_bleed:
-            say(f"\n'{src.label}' looks like a {kind} ({layout.trim_w:g} x {layout.trim_h:g} mm per page).")
-            say(f"Printers need {layout.bleed:g} mm of bleed. In Figma, make the frame "
-                f"{layout.trim_w + 2*layout.bleed:g} x {layout.trim_h + 2*layout.bleed:g} mm "
-                f"({(layout.trim_w + 2*layout.bleed)*MM:.2f} x {(layout.trim_h + 2*layout.bleed)*MM:.2f} px)")
-            say("with the background running to the edge, or run again with --allow-no-bleed")
-            say("(the bleed will then be white and may show after trimming).")
-            sys.exit(1)
+            fail(f"'{src.label}' looks like a {kind} ({layout.trim_w:g} x {layout.trim_h:g} mm per page).\n"
+                 f"Printers need {layout.bleed:g} mm of bleed. In Figma, make the frame "
+                 f"{layout.trim_w + 2*layout.bleed:g} x {layout.trim_h + 2*layout.bleed:g} mm "
+                 f"({(layout.trim_w + 2*layout.bleed)*MM:.2f} x {(layout.trim_h + 2*layout.bleed)*MM:.2f} px)\n"
+                 "with the background running to the edge, or allow pages without bleed\n"
+                 "(app: Settings > Allow pages without bleed; Terminal: --allow-no-bleed)\n"
+                 "The bleed will then be white and may show after trimming.")
 
         # Uniform scale that maps the source onto its physical size (in pt).
         sx = phys_w * MM / src.width
@@ -446,12 +453,21 @@ def run_ghostscript(gs: str, src_pdf: Path, out_pdf: Path, profile: Path, title:
         res = subprocess.run(cmd, capture_output=True, text=True)
         noise = [l for l in (res.stdout + res.stderr).splitlines() if l.strip()]
         if res.returncode != 0 or not out_pdf.exists():
-            say("\nGhostscript failed:")
-            for line in noise[-30:]:
-                say("    " + line)
-            sys.exit(1)
+            fail("Ghostscript failed:\n" + "\n".join("    " + l for l in noise[-30:]))
         for line in noise[:10]:
             warn("Ghostscript: " + line)
+
+
+def render_thumbnails(gs: str, pdf: Path, out_dir: Path, prefix: str, dpi: int = 24) -> list[Path]:
+    """Render every page of a PDF to small PNGs (for previews)."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for old in out_dir.glob(f"{prefix}-*.png"):
+        old.unlink()
+    cmd = [gs, "-q", "-dBATCH", "-dNOPAUSE", "-dSAFER", "-sDEVICE=png16m",
+           f"-r{dpi}", "-dTextAlphaBits=4", "-dGraphicsAlphaBits=4",
+           f"-sOutputFile={out_dir / (prefix + '-%03d.png')}", str(pdf)]
+    subprocess.run(cmd, capture_output=True, text=True)
+    return sorted(out_dir.glob(f"{prefix}-*.png"))
 
 
 # --------------------------------------------------------------------------
@@ -720,5 +736,13 @@ def main(argv=None) -> int:
     return 1 if issues else 0
 
 
+def cli() -> int:
+    try:
+        return main()
+    except PrintError as e:
+        print(f"\n{e}", file=sys.stderr)
+        return 1
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(cli())

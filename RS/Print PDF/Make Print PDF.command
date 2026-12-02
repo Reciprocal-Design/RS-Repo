@@ -9,19 +9,8 @@ if [ ! -x "$PY" ]; then
   exit 1
 fi
 
-echo "== Make Print PDF (A5, 3 mm bleed, CMYK FOGRA39, PDF/X-1a) =="
+echo "== Make Print PDF =="
 echo
-echo "Drag your Figma export into this window and press Enter."
-echo "  - the PDF exported from Figma, or"
-echo "  - the folder of PNG/JPG pages"
+echo "Opening the app in your web browser..."
 echo
-read -r -p "> " INPUT
-echo
-
-"$PY" make_print_pdf.py "$INPUT" --open
-STATUS=$?
-echo
-if [ $STATUS -ne 0 ]; then
-  echo "Finished WITH WARNINGS - read the lines marked '!' above before uploading."
-fi
-read -r -p "Press Enter to close."
+"$PY" print_pdf_app.py
