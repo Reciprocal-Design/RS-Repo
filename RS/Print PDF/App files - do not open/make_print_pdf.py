@@ -479,14 +479,18 @@ def run_ghostscript(gs: str, src_pdf: Path, out_pdf: Path, profile: Path, title:
     if fmt == "x4":
         with tempfile.TemporaryDirectory() as tmp:
             cmyk = Path(tmp) / "cmyk.pdf"
+            # Newer Ghostscript (10.06+) refuses to read a profile from another folder in
+            # SAFER mode ("Permission denied"), so work on a copy, as the X-1a route does.
+            icc_copy = Path(tmp) / "output_intent.icc"
+            shutil.copyfile(profile, icc_copy)
             cmd = [
-                gs, "-q", "-dBATCH", "-dNOPAUSE", "-dSAFER",
+                gs, "-q", "-dBATCH", "-dNOPAUSE", "-dNOSAFER",
                 "-sDEVICE=pdfwrite",
                 "-dCompatibilityLevel=1.6",        # PDF/X-4: transparency stays live
                 "-dPDFSETTINGS=/prepress",
                 "-sColorConversionStrategy=CMYK",
                 "-sProcessColorModel=DeviceCMYK",
-                f"-sOutputICCProfile={profile}",
+                f"-sOutputICCProfile={icc_copy}",
                 "-dRenderIntent=1", "-dBlackPtComp=1",
                 "-dEmbedAllFonts=true", "-dSubsetFonts=true",
                 "-dAutoRotatePages=/None",
