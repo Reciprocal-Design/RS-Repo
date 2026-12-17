@@ -1,7 +1,8 @@
 /*
  * Animation 6 — Holiday post (LinkedIn portrait, 4:5).
  *
- * The cooling-grains effect from tab 2, pointed at a Christmas tree. A matrix
+ * The cooling-grains effect from tab 2, pointed at a Christmas tree (the
+ * outline is taken from the supplied reference artwork). A matrix
  * of dots fills a 1080x1350 frame and jitters like a liquid; it settles, then
  * crystals nucleate and grow. Dots inside the tree silhouette crystallize into
  * Voronoi grains (a faceted, crystal-cut look: each grain is a slightly
@@ -24,13 +25,37 @@
  */
 const HOLIDAY_FRAME = { w: 1080, h: 1350 };
 
-const HOLIDAY_TREE_DY = 30;
-const HOLIDAY_TIERS = [
-  { apexY: 175, baseY: 430, halfW: 165 },
-  { apexY: 305, baseY: 660, halfW: 262 },
-  { apexY: 505, baseY: 925, halfW: 370 },
-];
-const HOLIDAY_STAR = { cx: 540, cy: 118, outer: 58, inner: 24 };
+// The tree outline, measured from the reference artwork (units are pixels of
+// that image, centred on x = 106). One continuous silhouette: a tall, narrow
+// fir whose three tiers share almost the same slope, joined by short inward
+// ledges, with a flat base and a squarish trunk. [halfWidth, y] pairs, apex
+// first, running down the right-hand side.
+const HOLIDAY_TREE_REF = {
+  cx: 106,
+  apexY: 20,
+  baseY: 290,
+  right: [[55, 121], [35.5, 123], [89, 214], [64, 216], [106, 290]],
+  trunk: { halfW: 21.5, top: 289, bottom: 319 },
+};
+// Where the tree sits in the 1080x1350 frame: scale (frame px per reference
+// px) and the y of the apex.
+const HOLIDAY_TREE_FIT = { k: 2.815, apexY: 200 };
+const HOLIDAY_STAR = { cx: 540, cy: 138, outer: 54, inner: 22 };
+
+function holidayTreePolys() {
+  const R = HOLIDAY_TREE_REF, { k, apexY } = HOLIDAY_TREE_FIT, cx = 540;
+  const X = (hw) => hw * k;
+  const Y = (y) => apexY + (y - R.apexY) * k;
+  const rightSide = R.right.map(([hw, y]) => [cx + X(hw), Y(y)]);
+  const leftSide = R.right.map(([hw, y]) => [cx - X(hw), Y(y)]).reverse();
+  const body = [[cx, Y(R.apexY)], ...rightSide, ...leftSide];
+  const t = R.trunk;
+  const trunk = [
+    [cx - X(t.halfW), Y(t.top)], [cx + X(t.halfW), Y(t.top)],
+    [cx + X(t.halfW), Y(t.bottom)], [cx - X(t.halfW), Y(t.bottom)],
+  ];
+  return [body, trunk];
+}
 
 function holidayPointInPoly(x, y, poly) {
   let inside = false;
@@ -52,7 +77,7 @@ class HolidayAnimation {
 
     this.params = {
       matrixSpacing: 9,
-      grainSeedCount: 52,
+      grainSeedCount: 60,
       meltDuration: 2200,
       settleDuration: 800,
       growDuration: 3600,
@@ -118,19 +143,14 @@ class HolidayAnimation {
     const p = this.params;
     const rng = makeRng(1225);
     const { w: FW, h: FH } = HOLIDAY_FRAME;
-    const dy = HOLIDAY_TREE_DY;
-
-    const bodyPolys = HOLIDAY_TIERS.map((t) => [
-      [540, t.apexY + dy], [540 + t.halfW, t.baseY + dy], [540 - t.halfW, t.baseY + dy],
-    ]);
-    bodyPolys.push([[486, 923 + dy], [594, 923 + dy], [594, 1005 + dy], [486, 1005 + dy]]);
+    const bodyPolys = holidayTreePolys();
 
     const star = HOLIDAY_STAR;
     const starPoly = [];
     for (let i = 0; i < 10; i++) {
       const a = -Math.PI / 2 + (i * Math.PI) / 5;
       const r = i % 2 ? star.inner : star.outer;
-      starPoly.push([star.cx + Math.cos(a) * r, star.cy + dy + Math.sin(a) * r]);
+      starPoly.push([star.cx + Math.cos(a) * r, star.cy + Math.sin(a) * r]);
     }
 
     const sp = p.matrixSpacing;
@@ -190,10 +210,10 @@ class HolidayAnimation {
     }
 
     // The star is cut like a gem: one facet per arm plus the centre.
-    const starSeeds = [{ x: star.cx, y: star.cy + dy }];
+    const starSeeds = [{ x: star.cx, y: star.cy }];
     for (let i = 0; i < 5; i++) {
       const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
-      starSeeds.push({ x: star.cx + Math.cos(a) * star.outer * 0.55, y: star.cy + dy + Math.sin(a) * star.outer * 0.55 });
+      starSeeds.push({ x: star.cx + Math.cos(a) * star.outer * 0.55, y: star.cy + Math.sin(a) * star.outer * 0.55 });
     }
     for (const s of bodySeeds) s.r = rng();
     for (const s of starSeeds) s.r = rng();
