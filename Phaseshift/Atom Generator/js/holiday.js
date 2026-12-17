@@ -57,6 +57,52 @@ function holidayTreePolys() {
   return [body, trunk];
 }
 
+// Light falling on the tree, as a 0..1 tone per point, so the crystals can be
+// drawn as a halftone and the flat silhouette reads as a rounded fir. Each tier
+// is treated as a cone lit from one side (lightSide: -1 left .. 1 right), the
+// top of each lower tier sits in the shadow of the tier above, branches catch
+// more light toward their drooping tips, and a soft, clumpy texture breaks the
+// tone into separate boughs. `noise` is a function of (x, y) in 0..1.
+const HOLIDAY_TIERS = [[20, 122], [122, 215], [215, 290]];
+function holidayTreeTone(x, y, lightSide, noise, texture) {
+  const R = HOLIDAY_TREE_REF, { k, apexY } = HOLIDAY_TREE_FIT, cx = 540;
+  const yr = R.apexY + (y - apexY) / k;
+  let hw, v, tier;
+  if (yr >= R.trunk.top + 1) {
+    tier = 3;
+    hw = R.trunk.halfW;
+    v = (yr - R.trunk.top) / (R.trunk.bottom - R.trunk.top);
+  } else {
+    tier = HOLIDAY_TIERS.findIndex(([, b]) => yr < b);
+    if (tier < 0) tier = 2;
+    const [top, bot] = HOLIDAY_TIERS[tier];
+    v = clamp((yr - top) / (bot - top), 0, 1);
+    // Half width along this tier, from the outline points.
+    const pts = [[0, R.apexY], ...R.right];
+    const a = tier === 0 ? pts[0] : pts[tier * 2];
+    const b = pts[tier * 2 + 1];
+    hw = lerp(a[0], b[0], clamp((yr - a[1]) / (b[1] - a[1]), 0, 1));
+  }
+  const u = clamp((x - cx) / (Math.max(hw, 4) * k), -1, 1);
+  // Cone normal facing the viewer, light from the side and front.
+  const nz = Math.sqrt(1 - u * u);
+  const lx = 0.72 * lightSide, lz = Math.sqrt(1 - lx * lx);
+  const lambert = Math.max(0, u * lx + nz * lz);
+  let tone = 0.28 + 0.72 * lambert;
+  // Brighter toward the branch tips at each tier's lower edge.
+  tone *= 0.5 + 0.5 * Math.pow(v, 0.7) + 0.25 * Math.pow(Math.abs(u), 3) * v;
+  // The tier above (or the lowest tier, over the trunk) casts a shadow.
+  if (tier > 0) tone *= tier === 3 ? 0.55 + 0.25 * v : 0.35 + 0.65 * smoothstepT(v / 0.4);
+  // Boughs sweep out and down from a recessed central spine.
+  const au = Math.abs(u);
+  if (tier < 3) tone *= 0.3 + 0.7 * smoothstepT((au - 0.04) / 0.3);
+  const bough = 0.5 + 0.5 * Math.sin(Math.PI * 2 * (v * 1.5 - au * 0.8) + noise(x * 0.7, y) * 3);
+  tone *= 1 - texture + texture * (0.25 + 0.9 * noise(x, y) + 0.45 * bough);
+  // More contrast, so lit boughs read solid and shadows thin right out.
+  return smoothstepT((tone - 0.18) / 0.6);
+}
+function smoothstepT(t) { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
+
 function holidayPointInPoly(x, y, poly) {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -88,6 +134,9 @@ class HolidayAnimation {
       liquidOpacity: 0.3,
       grainOpacity: 1,
       facetVariation: 0.22,
+      depthShading: 0.85,
+      lightSide: 0.6,
+      branchTexture: 0.55,
       boundaryGap: 10,
       revealSoftness: 10,
       jitterAmount: 3,
@@ -116,6 +165,9 @@ class HolidayAnimation {
       { key: 'liquidOpacity', label: 'Liquid Opacity', min: 0, max: 0.7, step: 0.02 },
       { key: 'grainOpacity', label: 'Crystal Opacity', min: 0.3, max: 1, step: 0.02 },
       { key: 'facetVariation', label: 'Facet Brightness Variation', min: 0, max: 0.7, step: 0.02 },
+      { key: 'depthShading', label: '3D Shading', min: 0, max: 1, step: 0.05 },
+      { key: 'lightSide', label: 'Light Direction (left / right)', min: -1, max: 1, step: 0.05, needsReset: true },
+      { key: 'branchTexture', label: 'Branch Texture', min: 0, max: 1, step: 0.05, needsReset: true },
       { key: 'boundaryGap', label: 'Seam Gap (px)', min: 2, max: 30, step: 1 },
       { key: 'revealSoftness', label: 'Reveal Softness (px)', min: 2, max: 40, step: 1 },
       { key: 'jitterAmount', label: 'Liquid Jitter (px)', min: 0, max: 10, step: 0.5 },
@@ -172,11 +224,25 @@ class HolidayAnimation {
           fy: 0.3 + rng() * 0.4,
           fadeAt: rng() * 0.65,
           g1: 0, g2: 0, facetR: 0,
+          tone: 1, dither: rng(),
         });
       }
     }
 
     const bodyDots = atoms.filter((a) => a.comp === 1);
+
+    // Clumpy texture: a few long sine waves at random angles, summed.
+    const waves = [];
+    for (let i = 0; i < 6; i++) {
+      const ang = rng() * Math.PI, len = 40 + rng() * 90;
+      waves.push([Math.cos(ang) * (Math.PI * 2) / len, Math.sin(ang) * (Math.PI * 2) / len, rng() * Math.PI * 2]);
+    }
+    const noise = (x, y) => {
+      let n = 0;
+      for (const [dx, dy, ph] of waves) n += Math.sin(dx * x + dy * y + ph);
+      return clamp(0.5 + n / (waves.length * 0.9), 0, 1);
+    };
+    for (const a of bodyDots) a.tone = holidayTreeTone(a.x, a.y, p.lightSide, noise, p.branchTexture);
     const starDots = atoms.filter((a) => a.comp === 0);
 
     // Evenly spread seeds inside the tree: best-candidate sampling, then a few
@@ -342,7 +408,13 @@ class HolidayAnimation {
         const front = a.comp === 0 ? frontStar : frontBody;
         const revealT = clamp((front - a.g1) / p.revealSoftness, 0, 1);
         const boundaryT = clamp((a.g2 - a.g1) / p.boundaryGap, 0, 1);
-        const bright = 1 - p.facetVariation * a.facetR;
+        let bright = 1 - p.facetVariation * a.facetR;
+        // Halftone: a dot survives only where the tree is lit enough, so
+        // shadowed areas thin out and lit boughs stay dense.
+        if (a.comp === 1 && p.depthShading > 0) {
+          const tone = lerp(1, a.tone, p.depthShading);
+          bright *= tone >= a.dither ? lerp(1, 0.55 + 0.45 * tone, p.depthShading) : 0;
+        }
         const crystalOpacity = lerp(0, p.grainOpacity * bright, boundaryT);
         const crystalSize = lerp(p.pointSize, p.pointSize * p.grainExpandScale, boundaryT);
         const k = revealT * grainFade;
