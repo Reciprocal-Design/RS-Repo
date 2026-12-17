@@ -17,6 +17,13 @@ html, body {
   font-family: var(--mono);
 }
 
+/* The top bar wraps onto a second row when the tabs don't fit, so the layout
+   takes whatever height is left rather than assuming a fixed header height. */
+body {
+  display: flex;
+  flex-direction: column;
+}
+
 .topbar {
   display: flex;
   align-items: center;
@@ -79,7 +86,9 @@ html, body {
 .layout {
   display: grid;
   grid-template-columns: 1fr 300px;
-  height: calc(100vh - 53px);
+  grid-template-rows: minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
 }
 
 .stage {
@@ -411,6 +420,6 @@ input[type="checkbox"] {
 }
 
 @media (max-width: 760px) {
-  .layout { grid-template-columns: 1fr; grid-template-rows: 52vh 1fr; height: auto; min-height: calc(100vh - 53px); }
+  .layout { grid-template-columns: 1fr; grid-template-rows: 52vh 1fr; flex: none; min-height: calc(100vh - 53px); }
   .stage { border-right: none; border-bottom: 1px solid var(--line); }
 }

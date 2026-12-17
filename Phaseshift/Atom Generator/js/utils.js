@@ -20,6 +20,7 @@ function easeInOutCubic(t) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+function easeOutQuad(t) { return 1 - (1 - t) * (1 - t); }
 function easeInCubic(t) { return t * t * t; }
 
 /* Seeded PRNG (mulberry32) so a given seed always reproduces the same layout. */

@@ -20,6 +20,7 @@
     cloud: { label: 'Solution Selection — Variables', ctor: CloudAnimation },
     assembly: { label: 'Assembly Line — Variables', ctor: AssemblyAnimation },
     material: { label: 'Material Card — Variables', ctor: MaterialAnimation },
+    holiday: { label: 'Holiday Post — Variables', ctor: HolidayAnimation },
   };
 
   const instances = {};
@@ -87,7 +88,7 @@
   function buildTextControls(inst) {
     const heading = document.createElement('div');
     heading.className = 'control-group-heading';
-    heading.textContent = 'Card Text';
+    heading.textContent = inst.textHeading || 'Card Text';
     controlsEl.appendChild(heading);
 
     for (const field of inst.textFields) {
