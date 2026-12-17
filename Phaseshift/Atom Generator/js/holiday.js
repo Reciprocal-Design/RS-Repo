@@ -131,7 +131,7 @@ class HolidayAnimation {
       resetDuration: 1400,
       pointSize: 1.6,
       grainExpandScale: 1.9,
-      liquidOpacity: 0.3,
+      liquidOpacity: 0.75,
       grainOpacity: 1,
       facetVariation: 0.22,
       depthShading: 0.85,
@@ -140,6 +140,10 @@ class HolidayAnimation {
       boundaryGap: 10,
       revealSoftness: 10,
       jitterAmount: 3,
+      snowDrift: 9,
+      shimmerAmount: 0.14,
+      shimmerSpeed: 0.5,
+      shimmerBoost: 1.6,
       starDelay: 0.5,
       textWidth: 0.8,
       textY: 0.88,
@@ -162,7 +166,7 @@ class HolidayAnimation {
       { key: 'resetDuration', label: 'Melt-Back Duration (ms)', min: 300, max: 3000, step: 100 },
       { key: 'pointSize', label: 'Dot Size', min: 0.6, max: 3.5, step: 0.1 },
       { key: 'grainExpandScale', label: 'Crystal Dot Scale', min: 1, max: 3, step: 0.1 },
-      { key: 'liquidOpacity', label: 'Liquid Opacity', min: 0, max: 0.7, step: 0.02 },
+      { key: 'liquidOpacity', label: 'Snow Brightness', min: 0, max: 1, step: 0.02 },
       { key: 'grainOpacity', label: 'Crystal Opacity', min: 0.3, max: 1, step: 0.02 },
       { key: 'facetVariation', label: 'Facet Brightness Variation', min: 0, max: 0.7, step: 0.02 },
       { key: 'depthShading', label: '3D Shading', min: 0, max: 1, step: 0.05 },
@@ -171,6 +175,10 @@ class HolidayAnimation {
       { key: 'boundaryGap', label: 'Seam Gap (px)', min: 2, max: 30, step: 1 },
       { key: 'revealSoftness', label: 'Reveal Softness (px)', min: 2, max: 40, step: 1 },
       { key: 'jitterAmount', label: 'Liquid Jitter (px)', min: 0, max: 10, step: 0.5 },
+      { key: 'snowDrift', label: 'Snow Drift (px)', min: 0, max: 30, step: 1 },
+      { key: 'shimmerAmount', label: 'Shimmer Amount (share of dots)', min: 0, max: 0.5, step: 0.01 },
+      { key: 'shimmerSpeed', label: 'Shimmer Speed (twinkles/s)', min: 0.1, max: 2, step: 0.05 },
+      { key: 'shimmerBoost', label: 'Shimmer Dot Size', min: 1, max: 3, step: 0.1 },
       { key: 'starDelay', label: 'Star Delay (fraction of growth)', min: 0, max: 0.9, step: 0.05 },
       { key: 'textWidth', label: 'Greeting Width', min: 0.4, max: 0.95, step: 0.01 },
       { key: 'textY', label: 'Greeting Vertical Position', min: 0.7, max: 0.96, step: 0.005 },
@@ -300,6 +308,16 @@ class HolidayAnimation {
     };
     this.maxG1Body = assign(bodyDots, bodySeeds);
     this.maxG1Star = assign(starDots, starSeeds);
+    // Snow drift and shimmer use their own random stream so the grain layout
+    // above stays the same.
+    const rng2 = makeRng(4242);
+    for (const a of atoms) {
+      a.drift = rng2() * Math.PI * 2;
+      a.driftF = 0.18 + rng2() * 0.2;
+      a.spark = rng2();
+      a.sparkPhase = rng2();
+      a.sparkF = 0.6 + rng2() * 0.8;
+    }
     this.atoms = atoms;
   }
 
@@ -396,6 +414,11 @@ class HolidayAnimation {
         const ky = Math.max(1, Math.round(a.fy * loopSeconds));
         x += Math.sin((TAU * kx * te) / total + a.phase) * p.jitterAmount * jitterAmp;
         y += Math.cos((TAU * ky * te) / total + a.phase * 1.4) * p.jitterAmount * jitterAmp;
+        // Slow, wide swirl, like snow blowing about the frame.
+        const kd = Math.max(1, Math.round(a.driftF * loopSeconds));
+        const ang = (TAU * kd * te) / total + a.drift;
+        x += Math.sin(ang) * p.snowDrift * jitterAmp;
+        y += Math.sin(ang * 2 + a.phase) * p.snowDrift * 0.6 * jitterAmp;
       }
 
       let opacity, size;
@@ -420,6 +443,17 @@ class HolidayAnimation {
         const k = revealT * grainFade;
         opacity = lerp(p.liquidOpacity, crystalOpacity, k);
         size = lerp(p.pointSize, crystalSize, k);
+        // Shimmer: a share of the crystal dots twinkle, each with a short,
+        // sharp flare at its own whole-number rate per loop.
+        if (a.spark < p.shimmerAmount && k > 0.01) {
+          const ks = Math.max(1, Math.round(p.shimmerSpeed * a.sparkF * loopSeconds));
+          const ph = ((ks * te) / total + a.sparkPhase) % 1;
+          const flare = Math.pow(Math.max(0, Math.sin(ph * TAU)), 6) * k;
+          if (flare > 0.002) {
+            opacity = lerp(opacity, 1, flare);
+            size *= lerp(1, p.shimmerBoost, flare);
+          }
+        }
       }
       if (opacity <= 0.01) continue;
       (size < smallDot ? squares : buckets)[Math.round(opacity * BUCKETS)].push(x, y, size);
